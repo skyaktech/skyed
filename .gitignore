@@ -1,2 +1,4 @@
 .claude/worktrees/
 .DS_Store
+testdata/*
+!testdata/SHA256SUMS
