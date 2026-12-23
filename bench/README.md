@@ -19,7 +19,7 @@ bench/.build/release/bench compare first.json second.json
 
 `compare` fails if the medians of two runs are more than 10% apart. Other options: `--runs`, `--settle` and `--idle`.
 
-Quit the app first: bench refuses to measure an app that is already running. Leave the Mac alone while it runs, because every launch takes the focus. If you stop bench with Ctrl-C, quit the measured app yourself. Builds and other apps skew the numbers.
+Open a newly downloaded app once by hand first, because macOS holds it back until you approve it. Then quit it: bench refuses to measure an app that is already running. Leave the Mac alone while it runs, because every launch takes the focus. If you stop bench with Ctrl-C, quit the measured app yourself. Builds and other apps skew the numbers.
 
 ## Reporting the first text
 
