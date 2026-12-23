@@ -204,7 +204,7 @@ Before you start, your Mac needs macOS 27 and Xcode 27. Check with `sw_vers` and
 
 - [ ] **2.1 Swift prototype.**
   *Done when:* `make bench` measures it, including at 100 MB.
-- [ ] **2.2 Rust prototype.**
+- [x] **2.2 Rust prototype.**
   *Done when:* the same.
 - [ ] **2.3 Decide.** Apply the rules above.
   *Done when:* the results are in `docs/decisions/001-stack.md`, the loser is deleted, and this plan names the winner.
