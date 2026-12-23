@@ -21,12 +21,15 @@ if CommandLine.arguments.dropFirst().first == "burn" {
 final class Fixture: NSObject, NSApplicationDelegate {
   var window: NSWindow?
   var openedFile = false
+  var launched = false
 
   func application(_: NSApplication, open urls: [URL]) {
+    if launched { reportText(after: setting("AnotherDelay")) }
     openedFile = urls.map(\.lastPathComponent) == ["sample.txt"]
   }
 
   func applicationDidFinishLaunching(_: Notification) {
+    launched = true
     let helperMB = Int(setting("HelperMB"))
     if helperMB > 0 {
       // `&` makes launchd the helper's parent, as it is for XPC services.
@@ -50,13 +53,19 @@ final class Fixture: NSObject, NSApplicationDelegate {
       window.orderFrontRegardless()
       self.window = window
     }
-    if let path = ProcessInfo.processInfo.environment["SKYED_BENCH_FIRST_TEXT"],
-      setting("TextDelay") > 0
-    {
-      DispatchQueue.main.asyncAfter(deadline: .now() + setting("TextDelay")) {
-        let now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
-        try! "\(now)\n".write(toFile: path, atomically: true, encoding: .utf8)
-      }
+    reportText(after: setting("TextDelay"))
+    if let path = ProcessInfo.processInfo.environment["SKYED_BENCH_KEYS"] {
+      let lines = (1...Int(setting("Keys"))).map { "1000 \(1000 + $0 * 1_000_000)\n" }
+      try! lines.joined().write(toFile: path, atomically: true, encoding: .utf8)
+    }
+  }
+
+  func reportText(after delay: Double) {
+    guard let path = ProcessInfo.processInfo.environment["SKYED_BENCH_FIRST_TEXT"], delay > 0
+    else { return }
+    DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+      let now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
+      try! "\(now)\n".write(toFile: path, atomically: true, encoding: .utf8)
     }
   }
 

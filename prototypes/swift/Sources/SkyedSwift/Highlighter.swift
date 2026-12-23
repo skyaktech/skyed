@@ -1,16 +1,25 @@
 import AppKit
 import Neon
+import RangeState
 import SwiftTreeSitter
+import TreeSitterClient
 import TreeSitterJSON
 import TreeSitterRust
 
-@MainActor final class Highlighter {
+/// Does what Neon's TextViewHighlighter does, but styles only the visible text. Neon's own styles
+/// everything that a change made stale. In a 1 MB JSON file with broken syntax that is most of the
+/// file, and took about 440 ms for a single key press.
+@MainActor final class Highlighter: NSObject, @preconcurrency NSTextStorageDelegate {
   /// PLAN.md: highlighting switches off above 1 MB.
   private static let limit = 1_000_000
-  private let highlighter: TextViewHighlighter
+  private let textView: NSTextView
+  private let client: TreeSitterClient
+  private let styler: TextSystemStyler<TextViewSystemInterface>
+  private let stale = RangeInvalidationBuffer()
 
   init?(_ textView: NSTextView, extension fileExtension: String, bytes: Int) {
     guard bytes <= Self.limit else { return nil }
+    self.textView = textView
     do {
       let language: LanguageConfiguration
       switch fileExtension.lowercased() {
@@ -18,19 +27,65 @@ import TreeSitterRust
       case "rs": language = try LanguageConfiguration(tree_sitter_rust(), name: "Rust")
       default: return nil
       }
-      highlighter = try TextViewHighlighter(
-        textView: textView,
+      let interface = TextViewSystemInterface(textView: textView) { token in
+        Self.color(for: token.name).map { [.foregroundColor: $0] } ?? [:]
+      }
+      client = try TreeSitterClient(
+        rootLanguageConfig: language,
         configuration: .init(
-          languageConfiguration: language,
-          attributeProvider: { token in
-            Self.color(for: token.name).map { [.foregroundColor: $0] } ?? [:]
-          },
+          contentSnapshopProvider: { .init(string: textView.string, limit: $0) },
+          lengthProvider: { textView.textStorage!.length },
+          invalidationHandler: { [stale] in stale.invalidate(.set($0)) },
           locationTransformer: { _ in nil }))
-      highlighter.observeEnclosingScrollView()
+      styler = TextSystemStyler(
+        textSystem: interface,
+        tokenProvider: client.tokenProvider { textView.string.predicateTextProvider($0, $1) })
     } catch {
       NSLog("no highlighting: \(error)")
       return nil
     }
+    super.init()
+    stale.invalidationHandler = { [weak self] in
+      self?.styler.invalidate($0)
+      self?.styleVisibleText()
+    }
+    textView.textStorage!.delegate = self
+    let clipView = textView.enclosingScrollView!.contentView
+    for name in [NSView.boundsDidChangeNotification, NSView.frameDidChangeNotification] {
+      NotificationCenter.default.addObserver(
+        self, selector: #selector(styleVisibleText), name: name, object: clipView)
+    }
+    stale.invalidate(.all)
+  }
+
+  @objc private func styleVisibleText() {
+    guard let layoutManager = textView.layoutManager, let container = textView.textContainer
+    else { return styler.validate() }  // TextKit 2.
+    let glyphs = layoutManager.glyphRange(
+      forBoundingRectWithoutAdditionalLayout: textView.visibleRect, in: container)
+    styler.validate(
+      .range(layoutManager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)))
+  }
+
+  func textStorage(
+    _: NSTextStorage, willProcessEditing mask: NSTextStorageEditActions, range: NSRange,
+    changeInLength _: Int
+  ) {
+    guard mask.contains(.editedCharacters) else { return }
+    stale.beginBuffering()
+    client.willChangeContent(in: range)
+  }
+
+  func textStorage(
+    _: NSTextStorage, didProcessEditing mask: NSTextStorageEditActions, range: NSRange,
+    changeInLength delta: Int
+  ) {
+    guard mask.contains(.editedCharacters) else { return }
+    let old = NSRange(location: range.location, length: range.length - delta)
+    client.didChangeContent(in: old, delta: delta)
+    styler.didChangeContent(in: old, delta: delta)
+    // Styles can't change while the text storage is processing an edit.
+    DispatchQueue.main.async { [stale] in stale.endBuffering() }
   }
 
   private static func color(for name: String) -> NSColor? {

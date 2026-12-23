@@ -99,6 +99,45 @@ final class MeasureTests: XCTestCase {
     XCTAssertThrowsError(try measureApp(options))
   }
 
+  func testReportsAnotherFileOpenedWhileTheAppRuns() throws {
+    let file = folder.appending(path: "another.txt")
+    try Data("text".utf8).write(to: file)
+    // The second delay is shorter, so reading the first report again would fail.
+    var options = options(try fixture(["TextDelay": 1.5, "AnotherDelay": 0.7]))
+    options.firstText = true
+    options.then = file
+    let report = try measureApp(options)
+    let another = try XCTUnwrap(report.anotherFileMs?.first)
+    XCTAssertGreaterThan(another, 700)
+    XCTAssertLessThan(another, 1500)
+  }
+
+  func testFailsWhenTheOtherFileNeverShows() throws {
+    let file = folder.appending(path: "another.txt")
+    try Data("text".utf8).write(to: file)
+    var options = options(try fixture(["TextDelay": 0.1]), windowTimeout: 4)
+    options.firstText = true
+    options.then = file
+    XCTAssertThrowsError(try measureApp(options))
+  }
+
+  func testReportsKeyPresses() throws {
+    // The fixture reports 100 key presses: 1 ms, 2 ms, and so on up to 100 ms.
+    var options = options(try fixture(["TextDelay": 0.1, "Keys": 100]))
+    options.firstText = true
+    options.keys = true
+    let report = try measureApp(options)
+    XCTAssertEqual(try XCTUnwrap(report.keyPressMs?.first), 50.5, accuracy: 0.01)
+    XCTAssertEqual(try XCTUnwrap(report.slowKeyPressMs?.first), 95, accuracy: 0.01)
+  }
+
+  func testRefusesTooFewKeyPresses() throws {
+    var options = options(try fixture(["TextDelay": 0.1, "Keys": 99]))
+    options.firstText = true
+    options.keys = true
+    XCTAssertThrowsError(try measureApp(options))
+  }
+
   func testCommandLineRunsAndCompares() throws {
     let app = try fixture([:])
     let json = folder.appending(path: "a.json")

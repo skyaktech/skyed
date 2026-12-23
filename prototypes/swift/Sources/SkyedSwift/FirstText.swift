@@ -1,21 +1,24 @@
 import AppKit
 
-/// Reports when the first text is on screen, as described in bench/README.md.
+/// Reports when the text of each opened file is on screen, as described in bench/README.md.
 @MainActor final class FirstText: NSObject {
-  private static var pending = ProcessInfo.processInfo.environment["SKYED_BENCH_FIRST_TEXT"]
+  private static let path = ProcessInfo.processInfo.environment["SKYED_BENCH_FIRST_TEXT"]
   private static var current: FirstText?
 
   private let path: String
+  private let textView: NSTextView
   private var link: CADisplayLink?
   private var drawn: CFTimeInterval = 0
 
-  private init(path: String) { self.path = path }
+  private init(path: String, textView: NSTextView) {
+    self.path = path
+    self.textView = textView
+  }
 
   static func report(when textView: NSTextView) {
-    guard let path = pending, let window = textView.window, textView.textStorage!.length > 0
+    guard let path, let window = textView.window, textView.textStorage!.length > 0
     else { return }
-    pending = nil
-    let report = FirstText(path: path)
+    let report = FirstText(path: path, textView: textView)
     current = report
     // Lays out and draws the visible text now, and hands it to the window server.
     window.displayIfNeeded()
@@ -33,5 +36,6 @@ import AppKit
     link.invalidate()
     try? "\(shown)\n".write(toFile: path, atomically: true, encoding: .utf8)
     Self.current = nil
+    Typing.start(in: textView)
   }
 }

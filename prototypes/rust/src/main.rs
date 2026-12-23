@@ -1,6 +1,8 @@
 //! Throwaway prototype for step 2.2: opens files, shows, scrolls, edits, highlights and saves them,
 //! and logs when their first text is on screen.
 
+mod typing;
+
 use std::{
     fs, io,
     path::{Path, PathBuf},
@@ -26,6 +28,7 @@ struct Document {
     editor: Entity<EditorState>,
     /// When the file was requested, until its first text is on screen.
     requested: Option<Instant>,
+    typing: Option<typing::Typing>,
 }
 
 impl Document {
@@ -54,6 +57,7 @@ impl Document {
             path,
             editor,
             requested: Some(requested),
+            typing: None,
         }
     }
 
@@ -67,12 +71,17 @@ impl Document {
 
 impl Render for Document {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.report_keys(window, cx);
         if let Some(requested) = self.requested.take() {
             // The first callback runs just before the frame with the text is presented, the second
             // at the refresh that picks it up, and the third when that refresh is on screen.
+            let document = cx.entity();
             window.on_next_frame(move |window, _| {
                 window.on_next_frame(move |window, _| {
-                    window.on_next_frame(move |_, _| log_first_text(requested));
+                    window.on_next_frame(move |window, cx| {
+                        log_first_text(requested);
+                        document.update(cx, |document, cx| document.start_typing(window, cx));
+                    });
                 });
             });
         }
@@ -104,14 +113,19 @@ fn write(path: &Path, text: &component::input::Rope) -> io::Result<()> {
     saved
 }
 
-fn log_first_text(requested: Instant) {
+/// The clock that bench uses, in nanoseconds.
+fn now() -> i64 {
     let mut now = libc::timespec {
         tv_sec: 0,
         tv_nsec: 0,
     };
     // SAFETY: `now` is valid for writes, and macOS always has this clock.
     unsafe { libc::clock_gettime(libc::CLOCK_UPTIME_RAW, &mut now) };
-    let now = now.tv_sec * 1_000_000_000 + now.tv_nsec;
+    now.tv_sec * 1_000_000_000 + now.tv_nsec
+}
+
+fn log_first_text(requested: Instant) {
+    let now = now();
     eprintln!("first text after {} ms", requested.elapsed().as_millis());
     // See bench/README.md.
     if let Some(path) = std::env::var_os("SKYED_BENCH_FIRST_TEXT") {
