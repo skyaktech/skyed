@@ -3,7 +3,8 @@
 Skyed is a small, fast text editor for the Mac: Notepad with syntax highlighting. Open a file, read it, change a few lines, save, close.
 
 - **Name:** Skyed, from Skyak Tech plus `ed`, the original Unix editor. The command is `skyed`.
-- **License:** MIT
+- **License:** MIT, copyright Skyak Tech
+- **Bundle ID:** `tech.skyak.skyed`
 - **Runs on:** macOS 27 or newer, Apple silicon only
 - **Progress:** the ticked boxes under [Steps](#steps)
 
@@ -184,7 +185,7 @@ If "Done when" can't be met as written, stop and ask. Don't change it yourself.
 
 Before you start, your Mac needs macOS 27 and Xcode 27. Check with `sw_vers` and `xcodebuild -version`.
 
-- [ ] **1.1 Repository.** License, README, CLAUDE.md, this plan, `make check`, CI, and the `/step` command. Git ignores `.claude/worktrees/`.
+- [x] **1.1 Repository.** License, README, CLAUDE.md, this plan, `make check`, CI, and the `/step` command. Git ignores `.claude/worktrees/`.
   *Done when:* a placeholder test passes in CI on macOS 27, `main` accepts only pull requests with passing CI, and `/step` shows up in a new session.
 - [ ] **1.2 Sample files.** Six languages at 100 KB, 1 MB and 2 MB; JSON and Rust at 16 MB and 100 MB; 10 MB of JSON on one line; every line ending; UTF-8 with and without BOM; UTF-16; emoji; an empty file; a binary file.
   *Done when:* `make testdata` produces identical files on every run.
@@ -265,8 +266,6 @@ Before you start, your Mac needs macOS 27 and Xcode 27. Check with `sw_vers` and
 
 | Decision | Needed by | What to know |
 |---|---|---|
-| Final check on the name | 1.1 | No editor, Homebrew package or sizeable GitHub project called Skyed turned up. App Store and trademark searches are still to do. |
-| Bundle ID | 1.1 | `tech.skyak.skyed`, if you own skyak.tech |
-| Copyright holder in LICENSE | 1.1 | Skyak Tech, or you personally |
+| Final check on the name | 7.4 | In use since step 1.1. No editor, Homebrew package or sizeable GitHub project called Skyed turned up. App Store and trademark searches are still to do. |
 | Paid Apple Developer account, about $99 a year | 7.2 | Without it, macOS blocks the downloaded app until the user allows it in System Settings, and Homebrew's main list won't accept it. |
 | Homebrew's main list | After 1.0 | If you submit your own app, it needs 225 stars, 90 forks or 90 watchers. |
