@@ -176,7 +176,7 @@ If "Done when" can't be met as written, stop and ask. Don't change it yourself.
 
 ### Milestone 0: check it's worth building
 
-- [ ] **0.1 Try Moped.** It's free, open source and close to this list, but it stops at 16 MB files and highlights only up to 256 KB. Use it on your usual files for a few days.
+- [x] **0.1 Try Moped.** It's free, open source and close to this list, but it stops at 16 MB files and highlights only up to 256 KB. Use it on your usual files for a few days.
   *Done when:* you've noted how fast it feels, its memory in Activity Monitor, and what's missing.
 
 **Stop here if Moped is good enough.** If not, what's missing goes at the top of Skyed's README.
