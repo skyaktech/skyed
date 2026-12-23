@@ -25,7 +25,7 @@ If a feature isn't on the version 1 list, the answer is no until 1.0 ships.
 
 ## Speed and memory targets
 
-These are starting values, not measurements. Step 1.3 measures real apps. Adjust the table once after that, then freeze it before the bake-off.
+Frozen on 23 December 2026, after step 1.3 measured real apps. The starting values stayed as they were: Moped, the leanest of the three, is within every limit that step could measure.
 
 | What | Target | Limit |
 |---|---|---|
@@ -38,7 +38,15 @@ These are starting values, not measurements. Step 1.3 measures real apps. Adjust
 | Open a 100 MB file, until the first screen is visible | 1 s | 2 s |
 | Memory with a 100 MB file open | 350 MB | 500 MB |
 
-**Known so far:** with one Rust file open on your Mac on 23 December 2026, Activity Monitor showed 202 MB for Zed and 454 MB for CotEditor, helper processes included. Moped hasn't been measured.
+**Measured in step 1.3** on your Mac, with `testdata/rust-100kb.rs` open. Medians of 20 launches, first run / second run, helper processes included:
+
+| App | Window appears | Memory | Idle CPU |
+|---|---|---|---|
+| Moped 3.0.2 | 353 / 355 ms | 94 / 94 MB | 0.14 / 0.14% |
+| Zed Preview 1.34.0 | 361 / 363 ms | 463 / 463 MB | 2.52 / 2.57% |
+| CotEditor 7.2.1 | 680 / 688 ms | 184 / 184 MB | 0.22 / 0.24% |
+
+A window can appear before its text does, so these start times flatter the three apps compared with the first row above. Memory is read 5 seconds after the window appears.
 
 **Why highlighting stops at 1 MB:** in a test for this plan, tree-sitter (the parser Zed uses) needed 28 to 78 times the file's size in memory. That was about 28x for JSON, 41x for Rust, 49x for TypeScript and 78x for Markdown. A 100 MB JSON file took 2.8 GB and 11 seconds. The test used generated files on Linux, so check it again on your Mac in step 3.5.
 
@@ -189,7 +197,7 @@ Before you start, your Mac needs macOS 27 and Xcode 27. Check with `sw_vers` and
   *Done when:* a placeholder test passes in CI on macOS 27, `main` accepts only pull requests with passing CI, and `/step` shows up in a new session.
 - [x] **1.2 Sample files.** Six languages at 100 KB, 1 MB and 2 MB; JSON and Rust at 16 MB and 100 MB; 10 MB of JSON on one line; every line ending; UTF-8 with and without BOM; UTF-16; emoji; an empty file; a binary file.
   *Done when:* `make testdata` produces identical files on every run.
-- [ ] **1.3 Measuring tool.** Launches any Mac app 20 times and reports time until its window appears, memory with helper processes, and idle CPU. Our own builds also report when the first text appears.
+- [x] **1.3 Measuring tool.** Launches any Mac app 20 times and reports time until its window appears, memory with helper processes, and idle CPU. Our own builds also report when the first text appears.
   *Done when:* two runs agree within 10% for Zed Preview, CotEditor and Moped. Then freeze the targets.
 
 ### Milestone 2: bake-off
