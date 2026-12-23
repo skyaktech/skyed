@@ -2,3 +2,4 @@
 .DS_Store
 testdata/*
 !testdata/SHA256SUMS
+.build/
