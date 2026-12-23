@@ -176,7 +176,7 @@ If "Done when" can't be met as written, stop and ask. Don't change it yourself.
 
 ### Milestone 0: check it's worth building
 
-- [ ] **0.1 Try Moped.** It's free, open source and close to this list, but it stops at 16 MB files and highlights only up to 256 KB. Use it on your usual files for a few days.
+- [x] **0.1 Try Moped.** It's free, open source and close to this list, but it stops at 16 MB files and highlights only up to 256 KB. Use it on your usual files for a few days.
   *Done when:* you've noted how fast it feels, its memory in Activity Monitor, and what's missing.
 
 **Stop here if Moped is good enough.** If not, what's missing goes at the top of Skyed's README.
@@ -187,7 +187,7 @@ Before you start, your Mac needs macOS 27 and Xcode 27. Check with `sw_vers` and
 
 - [x] **1.1 Repository.** License, README, CLAUDE.md, this plan, `make check`, CI, and the `/step` command. Git ignores `.claude/worktrees/`.
   *Done when:* a placeholder test passes in CI on macOS 27, `main` accepts only pull requests with passing CI, and `/step` shows up in a new session.
-- [ ] **1.2 Sample files.** Six languages at 100 KB, 1 MB and 2 MB; JSON and Rust at 16 MB and 100 MB; 10 MB of JSON on one line; every line ending; UTF-8 with and without BOM; UTF-16; emoji; an empty file; a binary file.
+- [x] **1.2 Sample files.** Six languages at 100 KB, 1 MB and 2 MB; JSON and Rust at 16 MB and 100 MB; 10 MB of JSON on one line; every line ending; UTF-8 with and without BOM; UTF-16; emoji; an empty file; a binary file.
   *Done when:* `make testdata` produces identical files on every run.
 - [ ] **1.3 Measuring tool.** Launches any Mac app 20 times and reports time until its window appears, memory with helper processes, and idle CPU. Our own builds also report when the first text appears.
   *Done when:* two runs agree within 10% for Zed Preview, CotEditor and Moped. Then freeze the targets.

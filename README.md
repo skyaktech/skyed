@@ -16,6 +16,12 @@ make check
 
 This runs everything CI runs. Changes reach `main` only through pull requests with passing CI.
 
+```sh
+make testdata
+```
+
+This makes the sample files in `testdata/`, about 260 MB. It needs Xcode's Python. Git tracks only their checksums, in `testdata/SHA256SUMS`.
+
 ## License
 
 [MIT](LICENSE)
