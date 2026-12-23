@@ -202,7 +202,7 @@ Before you start, your Mac needs macOS 27 and Xcode 27. Check with `sw_vers` and
 
 ### Milestone 2: bake-off
 
-- [ ] **2.1 Swift prototype.**
+- [x] **2.1 Swift prototype.**
   *Done when:* `make bench` measures it, including at 100 MB.
 - [ ] **2.2 Rust prototype.**
   *Done when:* the same.
