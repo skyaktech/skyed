@@ -52,6 +52,8 @@ A window can appear before its text does, so these start times flatter the three
 
 ## Swift or Rust: the bake-off
 
+**Winner: Swift.** Decided in step 2.3, see [001-stack.md](docs/decisions/001-stack.md). The rest of this section is how it was decided.
+
 Build the same tiny prototype in both, measure them, keep one and delete the other.
 
 Each prototype does only this: open a file from the terminal, show it, scroll, edit, save, highlight Rust and JSON, and log when the first text appears. They are throwaway code, so no tests and no polish. If one still can't be measured after three sessions, it loses.
@@ -206,7 +208,7 @@ Before you start, your Mac needs macOS 27 and Xcode 27. Check with `sw_vers` and
   *Done when:* `make bench` measures it, including at 100 MB.
 - [x] **2.2 Rust prototype.**
   *Done when:* the same.
-- [ ] **2.3 Decide.** Apply the rules above.
+- [x] **2.3 Decide.** Apply the rules above.
   *Done when:* the results are in `docs/decisions/001-stack.md`, the loser is deleted, and this plan names the winner.
 
 ### Milestone 3: core, no window yet

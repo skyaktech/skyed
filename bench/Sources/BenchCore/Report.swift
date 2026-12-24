@@ -12,11 +12,19 @@ public struct Report: Codable, Equatable {
   public var memoryMB: [Double]
   /// 100% is one core, as in Activity Monitor.
   public var idleCPUPercent: [Double]
+  /// Until the text of a second file shows, in the running app.
+  public var anotherFileMs: [Double]?
+  /// The median key press of each launch, until it shows.
+  public var keyPressMs: [Double]?
+  /// The 95th percentile of each launch: 5 of its 100 key presses took longer.
+  public var slowKeyPressMs: [Double]?
 
   var metrics: [(name: String, values: [Double]?)] {
     [
       ("window (ms)", windowMs), ("first text (ms)", firstTextMs),
       ("memory (MB)", memoryMB), ("idle CPU (%)", idleCPUPercent),
+      ("another file (ms)", anotherFileMs), ("key press (ms)", keyPressMs),
+      ("slow key (ms)", slowKeyPressMs),
     ]
   }
 
@@ -69,7 +77,7 @@ private func number(_ value: Double) -> String {
 
 private func row(_ cells: [String]) -> String {
   cells.enumerated().map { index, cell in
-    let padding = String(repeating: " ", count: max(0, (index == 0 ? 16 : 10) - cell.count))
+    let padding = String(repeating: " ", count: max(0, (index == 0 ? 17 : 10) - cell.count))
     return index == 0 ? cell + padding : padding + cell
   }.joined(separator: " ")
 }

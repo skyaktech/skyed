@@ -3,8 +3,8 @@
 # Where `make testdata` puts the sample files.
 TESTDATA = testdata
 
-# Everything CI runs. Step 2.3 picks the language; its formatter, linter,
-# tests and coverage limits join these targets when `core` starts in step 3.1.
+# Everything CI runs. The tests and coverage limits of `core` join these targets when it
+# starts in step 3.1.
 check: format-check lint test
 
 format-check:

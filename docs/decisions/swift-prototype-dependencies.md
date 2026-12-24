@@ -1,6 +1,6 @@
 # Dependencies of the Swift prototype
 
-For step 2.1 only. If step 2.3 picks Rust, delete this note together with the prototype.
+For the prototype from step 2.1 only. Step 3.5 decides what Skyed itself uses.
 
 | Package | Pinned to | License | Source size |
 |---|---|---|---|
@@ -14,5 +14,5 @@ For step 2.1 only. If step 2.3 picks Rust, delete this note together with the pr
 `Package.resolved` holds the full commits, and `build.sh` fails rather than use anything else.
 
 - **Why commits:** Neon's last release is from January 2024 and its author recommends `main`, which in turn needs SwiftTreeSitter's `main`.
-- **New owners:** in August 2026 the author handed Neon and Rearrange to other maintainers, and SwiftTreeSitter now belongs to the tree-sitter organization. The old addresses redirect. Neon is pinned to the last code change before the move; only its documentation has changed since. If Swift wins, check who maintains them before relying on them.
+- **New owners:** in August 2026 the author handed Neon and Rearrange to other maintainers, and SwiftTreeSitter now belongs to the tree-sitter organization. The old addresses redirect. Neon is pinned to the last code change before the move; only its documentation has changed since. On 24 December 2026, Neon belonged to `slsrepo` and Rearrange to `johnrbent`.
 - **Cost:** about 12 ms of start time and 28 MB of memory, comparing the same 100 KB file as `.rs` and as `.txt` (medians of 5 launches). The whole app is 1.9 MB on disk.
