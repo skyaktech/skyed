@@ -59,6 +59,7 @@ import TreeSitterRust
   }
 
   @objc private func styleVisibleText() {
+    parse()
     guard let layoutManager = textView.layoutManager, let container = textView.textContainer
     else { return styler.validate() }  // TextKit 2.
     let glyphs = layoutManager.glyphRange(
@@ -67,14 +68,8 @@ import TreeSitterRust
       .range(layoutManager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)))
   }
 
-  func textStorage(
-    _: NSTextStorage, willProcessEditing mask: NSTextStorageEditActions, range: NSRange,
-    changeInLength _: Int
-  ) {
-    guard mask.contains(.editedCharacters) else { return }
-    stale.beginBuffering()
-    client.willChangeContent(in: range)
-  }
+  /// What was edited since the last parse, as one edit.
+  private var unparsed: (old: NSRange, delta: Int)?
 
   func textStorage(
     _: NSTextStorage, didProcessEditing mask: NSTextStorageEditActions, range: NSRange,
@@ -82,10 +77,26 @@ import TreeSitterRust
   ) {
     guard mask.contains(.editedCharacters) else { return }
     let old = NSRange(location: range.location, length: range.length - delta)
+    if let earlier = unparsed {
+      let start = min(earlier.old.location, old.location)
+      let end = max(earlier.old.upperBound + earlier.delta, old.upperBound) - earlier.delta
+      unparsed = (NSRange(location: start, length: end - start), earlier.delta + delta)
+    } else {
+      unparsed = (old, delta)
+      // Neon parses files up to 1 MB on the main thread, about 8 ms for 1 MB of Rust. Doing that
+      // after the next screen refresh keeps it from holding up the character that was typed.
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.012) { [weak self] in self?.parse() }
+    }
+  }
+
+  private func parse() {
+    guard let (old, delta) = unparsed else { return }
+    unparsed = nil
+    stale.beginBuffering()
+    client.willChangeContent(in: old)
     client.didChangeContent(in: old, delta: delta)
     styler.didChangeContent(in: old, delta: delta)
-    // Styles can't change while the text storage is processing an edit.
-    DispatchQueue.main.async { [stale] in stale.endBuffering() }
+    stale.endBuffering()
   }
 
   private static func color(for name: String) -> NSColor? {
