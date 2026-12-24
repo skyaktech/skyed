@@ -1,0 +1,31 @@
+«comment #!/usr/bin/env node»
+«comment // A line comment 😀»
+«comment /* A block»
+«comment   comment */»
+«keyword import» fs, { join } «keyword from» «string 'node:path'»;
+
+«keyword const» «constant MAX_SIZE» = «number 0xff»;
+«keyword let» pattern = «string /^a-(\d+)$/gi»;
+«keyword const» «function double» = (x) => x ** «number 2»;
+
+«keyword async» «keyword function» «function load»(url, limit = «number 1.5») {
+  «keyword const» reply = «keyword await» «function fetch»(url, { «property method»: «string "GET"» });
+  «keyword if» (!reply.«property ok» || limit === «constant undefined») «keyword return» «constant null»;
+  «keyword return» «string `total: »${«function join»(url, «string "a»«escape \n»«string "»).«property length»}«string  of »${limit}«string `»;
+}
+
+«keyword class» «type Store» «keyword extends» «type Base» {
+  «property #count» = «number 0»;
+  «keyword static» «property kind» = «constant true»;
+
+  «keyword get» «function size»() {
+    «keyword return» «keyword this».«property #count»;
+  }
+
+  «function add»(item) {
+    «keyword super».«function add»(«keyword new» «type Item»(item));
+    «keyword this».«property items».«function push»(item);
+  }
+}
+
+«keyword export» «keyword default» { «function run»: () => «type Store» };

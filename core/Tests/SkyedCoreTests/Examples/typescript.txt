@@ -1,0 +1,27 @@
+«comment /** A record. */»
+«keyword export» «keyword interface» «type Entry»<«type T»> «keyword extends» «type Base» {
+  «keyword readonly» «property id»: «type number»;
+  «property name»?: «type string»;
+  «property values»: «type Array»<«type T» | «constant null»>;
+  «function find»(id: «type number»): «type T»;
+}
+
+«keyword enum» «type Level» { «property Low» = «number 1», «property High» = «number 2» }
+
+«keyword declare» «keyword const» «constant DEBUG»: «type boolean»;
+
+«keyword function» «function isText»(value: «type unknown»): value «keyword is» «type string» {
+  «keyword return» «keyword typeof» value === «string "string"»;
+}
+
+«keyword type» «type Shape» = { «property kind»: «string "box"» } | «keyword keyof» «type Entry»<«type string»>;
+
+«keyword abstract» «keyword class» «type Box» «keyword implements» «type Named» {
+  «function constructor»(«keyword private» «keyword readonly» shape: «type Shape», «keyword public» label = «string `»${«number 1»}«string `») {}
+
+  «keyword protected» «keyword abstract» «function area»(): «type number»;
+
+  «keyword get» «function size»(): «type number» {
+    «keyword return» «keyword this».«property shape» «keyword as» «type any» «keyword satisfies» «type number»;
+  }
+}

@@ -1,0 +1,37 @@
+«heading #» «heading Title with »«emphasis *emphasis*»
+
+«heading Another title»
+«heading =============»
+
+Plain «strong **strong**» and «emphasis _emphasis_», «code `code`», «escape \*», «escape &amp;» 😀.
+A [«link link»](«link https://example.com» «string "Title"»), an image ![«link alt»](«link a.png») and «link <https://example.com>».
+One * star here
+
+and one * star there, «tag <b>»bold«tag </b>».
+
+«markup - »Item
+«markup - [ ]» Open «strong **task**»
+«markup   1. »Nested
+
+«markup > »A quote with «emphasis *emphasis»
+«markup > »«emphasis that goes on*».
+
+| Name | Value |
+«markup |---|---:|»
+| «strong **a**» | 1 |
+
+«markup ---»
+
+«markup ```rust»
+«keyword fn»«code  »«function main»«code () {}»
+«markup ```»
+
+«markup ```text»
+«code fn main() {}»
+«markup ```»
+
+«code     indented code»
+
+«tag <p» «attribute class»=«string "a"»«tag >»html«tag </p>»
+
+«link [ref]»: «link https://example.com»
