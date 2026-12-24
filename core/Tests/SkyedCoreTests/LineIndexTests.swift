@@ -109,7 +109,24 @@ final class LineIndexTests: XCTestCase {
     }
   }
 
-  /// Long enough to be read in several parts, with line breaks where the parts meet.
+  /// Long texts are read in parts of 65,536 units. A line break can be where two parts meet.
+  func testLineBreaksWherePartsMeet() {
+    for length in 65_533...65_538 {
+      for ending in ["\n", "\r", "\r\n", "\n\r"] {
+        let new = String(repeating: "x", count: length) + ending + "y"
+        let start = length + ending.utf16.count
+        var pasted = LineIndex("")
+        pasted.update(edited: 0..<start + 1, changeInLength: start + 1, in: new as NSString)
+        for index in [LineIndex(new as NSString), pasted] {
+          let name = "\(length) \(ending.debugDescription)"
+          XCTAssertEqual(index.lineCount, ending == "\n\r" ? 3 : 2, name)
+          XCTAssertEqual(index.start(ofLine: index.lineCount), start, name)
+        }
+      }
+    }
+  }
+
+  /// Long enough to be read in several parts, before and after the edits.
   func testTenThousandRandomEditsInALongText() {
     var random = Random(state: 2)
     let text = NSMutableString(string: String(repeating: "word\r\n\n12345\r", count: 6_000))
@@ -119,10 +136,11 @@ final class LineIndexTests: XCTestCase {
     for _ in 1...10_000 {
       let start = Int.random(in: 0...text.length, using: &random)
       let range = NSRange(
-        location: start, length: min(text.length - start, Int.random(in: 0...20, using: &random)))
+        location: start, length: min(text.length - start, Int.random(in: 0...4, using: &random)))
       let new = ["", "\n", "\r", "\r\n", "x", "two\nlines"].randomElement(using: &random)!
       edit(&index, text, range, with: new)
     }
+    XCTAssertGreaterThan(text.length, 1 << 16)
     assertMatchesRecount(index, text, "after all edits")
     edit(&index, text, NSRange(location: 5, length: text.length - 10), with: text as String)
     assertMatchesRecount(index, text, "after a long paste")
