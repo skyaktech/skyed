@@ -119,15 +119,25 @@ import SkyedCore
   }
 }
 
-/// Reports every edit, no matter whether it comes from typing, undo, the clipboard or an input
+/// Follows every edit, no matter whether it comes from typing, undo, the clipboard or an input
 /// method, and before the new text is drawn.
 final class LayoutManager: NSLayoutManager {
+  private(set) var lines = LineIndex("")
   var didEdit: ((_ range: NSRange, _ changeInLength: Int) -> Void)?
 
   override func processEditing(
     for storage: NSTextStorage, edited mask: NSTextStorageEditActions, range: NSRange,
     changeInLength delta: Int, invalidatedRange: NSRange
   ) {
+    if mask.contains(.editedCharacters) {
+      // `string` would copy the whole text for every key press.
+      let text = storage.mutableString
+      if range.length == text.length {
+        lines = LineIndex(text)
+      } else {
+        lines.update(edited: Range(range)!, changeInLength: delta, in: text)
+      }
+    }
     super.processEditing(
       for: storage, edited: mask, range: range, changeInLength: delta,
       invalidatedRange: invalidatedRange)

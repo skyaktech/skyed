@@ -41,6 +41,8 @@ import AppKit
       item("Copy", #selector(NSText.copy(_:)), "c"),
       item("Paste", #selector(NSText.paste), "v"),
       item("Select All", #selector(NSText.selectAll), "a"),
+      .separator(),
+      item("Go to Line…", #selector(Editor.goToLine), "l"),
     ])
   return menu
 }
