@@ -22,7 +22,7 @@ test-repository:
 
 # Loads every sample file, so it makes them first.
 test-core: testdata
-	swift test --package-path core --enable-code-coverage
+	swift test --package-path core --enable-code-coverage --parallel
 	./scripts/check-coverage.py "$$(swift test --package-path core --show-codecov-path)"
 
 # Every run makes identical files, about 260 MB in total.

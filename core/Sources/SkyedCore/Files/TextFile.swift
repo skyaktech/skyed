@@ -12,14 +12,19 @@ public struct TextFile: Sendable {
   /// Everything after the byte order mark. Line endings are as they are in the file.
   public let text: String
   public let access: Access
+  /// Pass this to `save`, so that it doesn't overwrite what another app saved in the meantime.
+  public let version: FileVersion
 
   /// Reads the whole file at once. A mapped file would crash Skyed if another app shortened it.
   public init(contentsOf url: URL) throws {
-    try self.init(Data(contentsOf: url))
+    // The version goes first. If the file changes while it is read, saving notices.
+    let version = try FileVersion(of: url)
+    try self.init(Data(contentsOf: url), version: version)
   }
 
   /// Throws `BinaryFileError` if this isn't text.
-  public init(_ data: Data) throws {
+  public init(_ data: Data, version: FileVersion = .missing) throws {
+    self.version = version
     (text, access) = try data.withUnsafeBytes { bytes in
       // UTF-32's mark can start with UTF-16's, so it goes first.
       if let text = try decodeUTF32(bytes) { return (text, readOnly) }

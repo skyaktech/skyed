@@ -28,6 +28,9 @@ let package = Package(
         .product(name: "TreeSitterTypeScript", package: "tree-sitter-typescript"),
       ],
       resources: [.embedInCode("Highlighting/Queries")]),
-    .testTarget(name: "SkyedCoreTests", dependencies: ["SkyedCore"], exclude: ["Examples"]),
+    // Saves over and over until the tests kill it.
+    .executableTarget(name: "SaveFixture", dependencies: ["SkyedCore"]),
+    .testTarget(
+      name: "SkyedCoreTests", dependencies: ["SkyedCore", "SaveFixture"], exclude: ["Examples"]),
   ]
 )
