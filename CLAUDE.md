@@ -10,4 +10,4 @@ A small, fast text editor for macOS 27+ on Apple silicon. [PLAN.md](PLAN.md) is 
 - **Keep `core` free of UI code.**
 - **Dependencies:** pin to an exact version or commit, and add a note in `docs/decisions/`.
 - **Never copy code from Moped, Zed's editor or STTextView.** They are GPL and Skyed is MIT.
-- **Swift or Rust isn't decided yet.** Step 2.3 decides. Until then, don't add code outside `prototypes/` that assumes either one, unless the step needs it.
+- **Skyed is written in Swift**, with AppKit and TextKit 1: see [001-stack.md](docs/decisions/001-stack.md). `prototypes/swift` is throwaway code to learn from, not to build on.

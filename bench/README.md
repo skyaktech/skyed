@@ -40,4 +40,4 @@ Typing comes before the memory reading, so take memory and idle CPU from a run w
 
 ## Why Swift
 
-It needs macOS calls for windows and processes, and Xcode already includes Swift. It measures apps from the outside, so it doesn't favor either side of the bake-off.
+It needs macOS calls for windows and processes, and Xcode already includes Swift. Except for the first text and key presses, which our own builds report, it measures apps from the outside, so it didn't favor either side of the bake-off.

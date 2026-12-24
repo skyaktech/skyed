@@ -138,6 +138,38 @@ final class MeasureTests: XCTestCase {
     XCTAssertThrowsError(try measureApp(options))
   }
 
+  func testRefusesKeysOrAnotherFileWithoutTheFirstText() throws {
+    let app = try fixture([:])
+    var keys = options(app)
+    keys.keys = true
+    XCTAssertThrowsError(try measureApp(keys))
+    var another = options(app)
+    another.then = app
+    XCTAssertThrowsError(try measureApp(another))
+  }
+
+  func testRefusesAnotherFileThatDoesNotExist() throws {
+    var options = options(try fixture(["TextDelay": 0.1, "AnotherDelay": 0.1]))
+    options.firstText = true
+    options.then = folder.appending(path: "missing.txt")
+    XCTAssertThrowsError(try measureApp(options))
+  }
+
+  func testCommandLineMeasuresKeysAndAnotherFile() throws {
+    let app = try fixture(["TextDelay": 0.1, "AnotherDelay": 0.1, "Keys": 100])
+    let file = folder.appending(path: "another.txt")
+    try Data("text".utf8).write(to: file)
+    let json = folder.appending(path: "a.json")
+    let status = try bench([
+      "run", app.path, "--first-text", "--keys", "--then", file.path, "--json", json.path,
+      "--runs", "1", "--settle", "0.5", "--idle", "0.5",
+    ])
+    XCTAssertEqual(status, 0)
+    let report = try JSONDecoder().decode(Report.self, from: Data(contentsOf: json))
+    XCTAssertEqual(report.keyPressMs?.count, 1)
+    XCTAssertEqual(report.anotherFileMs?.count, 1)
+  }
+
   func testCommandLineRunsAndCompares() throws {
     let app = try fixture([:])
     let json = folder.appending(path: "a.json")

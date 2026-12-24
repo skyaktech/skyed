@@ -1,6 +1,6 @@
 # Swift prototype
 
-Throwaway code for the bake-off in [PLAN.md](../../PLAN.md): AppKit, NSTextView, SwiftTreeSitter and Neon. No tests and no polish. Step 2.3 keeps this or the Rust one.
+Throwaway code for the bake-off in [PLAN.md](../../PLAN.md): AppKit, NSTextView, SwiftTreeSitter and Neon. No tests and no polish. It won, see [001-stack.md](../../docs/decisions/001-stack.md).
 
 ```sh
 prototypes/swift/build.sh
@@ -10,7 +10,7 @@ make bench APP=prototypes/swift/.build/SkyedSwift.app FILE=testdata/json-100mb.j
 
 It opens, shows, scrolls, edits and saves UTF-8 files, and highlights `.rs` and `.json` up to 1 MB. It refuses any other encoding. It saves over changes made by other apps without asking: that comes in step 4.3.
 
-**First text:** the app draws the window, waits for the next screen refresh, and reports when that refresh shows. The Rust prototype should use the same rule, or the start times can't be compared.
+**First text:** the app draws the window, waits for the next screen refresh, and reports when that refresh shows. Key presses follow the same rule.
 
 ## What we learned
 
@@ -18,5 +18,6 @@ It opens, shows, scrolls, edits and saves UTF-8 files, and highlights `.rs` and 
 - **TextKit 2** also opens, edits and saves 100 MB, but Page Down does nothing in this setup. To try it: `defaults write tech.skyak.skyed.prototype-swift textkit 2`. To go back: `defaults delete tech.skyak.skyed.prototype-swift`.
 - **NSDocument costs about 35 MB.** Soon after a file opens, it starts macOS's helper processes for the open and save dialogs. Without it, those start only when a dialog is needed, but the app has to track unsaved changes itself.
 - **Load big files in pieces.** Setting 100 MB of text at once left about 110 MB of extra memory behind.
-- **Typing is slower while the syntax is broken.** Neon parses on the main thread. In the middle of a 1 MB JSON file, a key press took about 5 ms of work in valid JSON, but 14 to 36 ms after edits that broke it. The limit is 33 ms, including the screen.
+- **Don't use Neon's `TextViewHighlighter`.** It restyles everything that an edit made stale. In a 1 MB JSON file with broken syntax, that froze the app for about 440 ms on some key presses. Style only the visible text.
+- **Draw first, parse after.** Neon parses files up to 1 MB on the main thread, about 8 ms per key press in 1 MB of Rust. Parsing after the typed character is drawn took a key press from 41 to 28 ms.
 - **Scroll position is an estimate** in big files, because the height of text that hasn't been laid out is a guess.
