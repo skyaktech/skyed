@@ -67,6 +67,13 @@ final class TextView: NSTextView {
   override func insertNewlineIgnoringFieldEditor(_ sender: Any?) { insertNewline(sender) }
   override func insertLineBreak(_ sender: Any?) { insertNewline(sender) }
 
+  /// Keeps an accent, or Japanese, that isn't finished yet. It only counts as an edit after this.
+  func finishInput() {
+    guard hasMarkedText() else { return }
+    unmarkText()
+    inputContext?.discardMarkedText()  // Or the input method would insert it again.
+  }
+
   /// Refuses NUL, because Skyed would take the saved file for a binary one and not open it again.
   override func shouldChangeText(in range: NSRange, replacementString text: String?) -> Bool {
     if text?.utf16.contains(0) == true {

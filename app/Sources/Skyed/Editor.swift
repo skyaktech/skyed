@@ -4,7 +4,7 @@ import SkyedCore
 /// One file in one window. It doesn't use NSDocument, because that starts macOS's helper processes
 /// for the open and save dialogs, about 35 MB, soon after a file opens.
 @MainActor final class Editor: NSObject {
-  private static var all: [Editor] = []
+  private(set) static var all: [Editor] = []
 
   private let window: NSWindow
   private let textView = TextView.make()
@@ -14,6 +14,8 @@ import SkyedCore
   private let encoding: TextEncoding?
   /// Once it is, undoing every edit no longer gives the text that is on disk.
   private var wasSaved = false
+  /// The answer was Don't Save while quitting, and nothing was typed since.
+  private var canDiscard = false
 
   /// If the file can be new, it doesn't have to exist. Saving creates it.
   static func open(_ url: URL, atLine line: Int? = nil, canBeNew: Bool = false) throws {
@@ -83,6 +85,53 @@ import SkyedCore
     alert.beginSheetModal(for: window)
   }
 
+  // MARK: Closing
+
+  static func hasUnsavedChanges() -> Bool {
+    for editor in all {
+      editor.textView.finishInput()
+      editor.canDiscard = false
+    }
+    return all.contains(where: \.isEdited)
+  }
+
+  private var isEdited: Bool { window.isDocumentEdited }
+
+  /// Asks about every window with unsaved changes, one after the other. Calls `done` with false as
+  /// soon as one has to stay open. It closes none of them, so that cancelling keeps them all.
+  static func askToCloseAll(_ done: @escaping (Bool) -> Void) {
+    // The other windows still work while one asks, so this looks at all of them every time.
+    for editor in all { editor.textView.finishInput() }
+    guard let next = all.first(where: { $0.isEdited && !$0.canDiscard }) else { return done(true) }
+    next.window.makeKeyAndOrderFront(nil)
+    // It is already asking or showing something else.
+    guard next.window.attachedSheet == nil else { return done(false) }
+    next.askToClose { canClose in
+      guard canClose else { return done(false) }
+      next.canDiscard = true
+      askToCloseAll(done)
+    }
+  }
+
+  /// Calls `done` with true once the changes are saved, or if they don't have to be.
+  private func askToClose(_ done: @escaping (Bool) -> Void) {
+    let alert = NSAlert()
+    alert.messageText = "Do you want to save the changes to “\(url.lastPathComponent)”?"
+    alert.informativeText = "If you don’t save them, they are lost."
+    alert.addButton(withTitle: "Save")
+    let discard = alert.addButton(withTitle: "Don’t Save")
+    discard.hasDestructiveAction = true
+    (discard.keyEquivalent, discard.keyEquivalentModifierMask) = ("d", .command)
+    alert.addButton(withTitle: "Cancel")
+    alert.beginSheetModal(for: window) { [self] response in
+      switch response {
+      case .alertFirstButtonReturn: save(to: url, replacing: version, done)
+      case .alertSecondButtonReturn: done(true)
+      default: done(false)
+      }
+    }
+  }
+
   // MARK: Saving
 
   @objc func saveFile(_: Any?) {
@@ -90,7 +139,7 @@ import SkyedCore
   }
 
   /// A file that wasn't edited isn't written at all, unless it doesn't exist yet.
-  private var canSave: Bool { window.isDocumentEdited || version == .missing }
+  private var canSave: Bool { isEdited || version == .missing }
 
   @objc func saveFileAs(_: Any?) {
     let panel = NSSavePanel()
@@ -113,12 +162,19 @@ import SkyedCore
     }
   }
 
-  private func save(to new: URL, replacing old: FileVersion) {
-    guard let encoding else { return }
+  /// Calls `done` with whether the text was saved.
+  private func save(
+    to new: URL, replacing old: FileVersion, _ done: @escaping (Bool) -> Void = { _ in }
+  ) {
+    guard let encoding else { return done(false) }
+    textView.finishInput()
     do {
       version = try TextFile.save(textView.string, as: encoding, to: new, replacing: old)
+    } catch .changedOnDisk {
+      return askToOverwrite(new, done)
     } catch {
-      return showSaveError(error, for: new)
+      showSaveError(error, for: new)
+      return done(false)
     }
     url = new
     showName()
@@ -126,6 +182,34 @@ import SkyedCore
     textView.breakUndoCoalescing()
     wasSaved = true
     window.isDocumentEdited = false
+    done(true)
+  }
+
+  private func askToOverwrite(_ file: URL, _ done: @escaping (Bool) -> Void) {
+    let current: FileVersion
+    do {
+      // From before asking, so that another change while asking isn't overwritten either.
+      current = try FileVersion(of: file)
+    } catch {
+      showSaveError(error, for: file)
+      return done(false)
+    }
+    let alert = NSAlert()
+    let name = "“\(file.lastPathComponent)”"
+    if current == .missing {
+      alert.messageText = "Another app moved or deleted \(name)."
+      alert.informativeText = "Saving creates it again, with the text in this window."
+    } else {
+      alert.messageText = "Another app changed \(name)."
+      alert.informativeText = "Saving replaces those changes with the text in this window."
+    }
+    // The first button gets Return, unless it is Cancel. So Return doesn't overwrite anything.
+    alert.addButton(withTitle: "Cancel")
+    alert.addButton(withTitle: "Save Anyway").hasDestructiveAction = true
+    alert.beginSheetModal(for: window) { [self] response in
+      guard response == .alertSecondButtonReturn else { return done(false) }
+      save(to: file, replacing: current, done)
+    }
   }
 
   private func showSaveError(_ error: Error, for file: URL) {
@@ -138,7 +222,17 @@ import SkyedCore
 }
 
 extension Editor: NSTextViewDelegate, NSWindowDelegate, NSMenuItemValidation {
-  func textDidChange(_: Notification) { window.isDocumentEdited = true }
+  func textDidChange(_: Notification) {
+    window.isDocumentEdited = true
+    canDiscard = false
+  }
+
+  func windowShouldClose(_: NSWindow) -> Bool {
+    textView.finishInput()
+    guard isEdited else { return true }
+    askToClose { [self] canClose in if canClose { window.close() } }
+    return false
+  }
 
   func windowWillClose(_: Notification) { Self.all.removeAll { $0 === self } }
 

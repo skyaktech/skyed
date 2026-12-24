@@ -1,4 +1,5 @@
 import AppKit
+import Synchronization
 
 /// Uses Skyed like a person would, from inside the app, because sending keys from outside needs the
 /// Accessibility permission. Runs the steps in the file `SKYED_DRIVER_STEPS` names and writes what
@@ -23,25 +24,34 @@ public func start() {
   replace(
     #selector(getter: NSWindow.isKeyWindow), of: NSWindow.self,
     with: #selector(getter: NSWindow.isFrontWindow))
+  method_exchangeImplementations(
+    class_getInstanceMethod(NSWindow.self, #selector(NSWindow.makeKeyAndOrderFront))!,
+    class_getInstanceMethod(NSWindow.self, #selector(NSWindow.noteAndMakeKeyAndOrderFront))!)
   MainActor.assumeIsolated { Dialog.install() }
-  Thread.detachNewThread {
-    var output = Output()
-    // After every step, because the last one can quit Skyed.
-    func write() throws {
-      try JSONEncoder().encode(output).write(to: URL(filePath: seen), options: .atomic)
+  // After every step, because the last one can quit Skyed.
+  let output = Mutex(Output())
+  @Sendable func note(_ change: (inout Output) -> Void) {
+    output.withLock {
+      change(&$0)
+      try! JSONEncoder().encode($0).write(to: URL(filePath: seen), options: .atomic)
     }
+  }
+  // Tells quitting from crashing.
+  NotificationCenter.default.addObserver(
+    forName: NSApplication.willTerminateNotification, object: nil, queue: nil
+  ) { _ in note { $0.hasQuit = true } }
+  Thread.detachNewThread {
     do {
       for step in try JSONDecoder().decode(
         [Step].self, from: Data(contentsOf: URL(filePath: steps)))
       {
-        if let seen = try run(step) { output.seen.append(seen) }
-        try write()
+        let seen = try run(step)
+        note { if let seen { $0.seen.append(seen) } }
       }
     } catch {
-      output.error = "\(error)"
-      try? write()
+      note { $0.error = "\(error)" }
     }
-    // Not through Skyed, so that a test that wants to quit has to press the keys.
+    // Not through Skyed, so that a test that wants to quit has to do that itself.
     exit(0)
   }
 }
@@ -54,12 +64,30 @@ private func replace(_ old: Selector, of type: AnyClass, with new: Selector) {
 extension NSApplication {
   @objc fileprivate var alwaysActive: Bool { true }
   @objc fileprivate var frontWindow: NSWindow? {
-    let front = orderedWindows.first { $0.isVisible }
+    let front = modalWindow ?? visibleWindows.first
     return front?.attachedSheet ?? front
+  }
+  /// The one that Skyed last put in front goes first. `orderedWindows` can differ, because macOS
+  /// keeps the windows of a background app behind the one that has the focus.
+  fileprivate var visibleWindows: [NSWindow] {
+    let visible = orderedWindows.filter(\.isVisible)
+    let known = putInFront.reversed().filter(visible.contains)
+    return known + visible.filter { !known.contains($0) }
   }
 }
 
+/// Every window once, the last one that was put in front at the end.
+@MainActor private var putInFront: [NSWindow] = []
+
 extension NSWindow {
+  fileprivate func noteInFront() {
+    putInFront.removeAll { $0 === self }
+    putInFront.append(self)
+  }
+  @objc fileprivate func noteAndMakeKeyAndOrderFront(_ sender: Any?) {
+    noteInFront()
+    noteAndMakeKeyAndOrderFront(sender)  // The original, because the two are exchanged.
+  }
   @objc fileprivate var isFrontWindow: Bool { NSApp.frontWindow === self }
 }
 
@@ -74,6 +102,12 @@ public enum Step: Codable, Sendable {
   case press(String)
   /// Waits until Skyed shows this, then notes everything it shows.
   case see(Expected)
+  /// Puts the window with this title in front.
+  case front(String)
+  /// Minimizes the window with this title.
+  case minimize(String)
+  /// Starts to type a character that takes several keys, such as an accent, but doesn't finish it.
+  case compose(String)
   /// Waits until the frontmost window has this title, then notes everything it shows.
   case seeFile(String)
   /// Picks this file in the Open or Save dialog that is showing.
@@ -86,6 +120,12 @@ public enum Step: Codable, Sendable {
   case click(String)
   /// Writes to a file, as another app would.
   case write(String, path: String)
+  /// Deletes a file, as another app would.
+  case delete(path: String)
+  /// Waits until the test has made this file.
+  case wait(path: String)
+  /// Waits until Skyed has quit by itself. Only as the last step.
+  case quit
 
   public enum Expected: String, Codable, Sendable { case window, dialog, alert, noWindow }
 }
@@ -103,6 +143,8 @@ public struct Seen: Codable, Equatable, Sendable {
   public var cursorIsVisible = false
   /// All text in the alert, if there is one.
   public var alert: String?
+  /// The button that Return presses. Alerts ignore the Return key of the driver.
+  public var defaultButton: String?
   /// The folder and name that the Save dialog suggests.
   public var suggestedFile: String?
 }
@@ -110,6 +152,7 @@ public struct Seen: Codable, Equatable, Sendable {
 public struct Output: Codable, Sendable {
   public var seen: [Seen] = []
   public var error: String?
+  public var hasQuit = false
 }
 
 struct DriverError: Error, CustomStringConvertible { let description: String }
@@ -132,6 +175,24 @@ private func run(_ step: Step) throws -> Seen? {
     return try waitFor("the window \(title)") {
       look(for: .window).flatMap { $0.title == title ? $0 : nil }
     }
+  case .front(let title):
+    try waitFor("the window \(title)") {
+      let window = NSApp.windows.first { $0.title == title }
+      window?.makeKeyAndOrderFront(nil)
+      return window.map { _ in true }
+    }
+  case .minimize(let title):
+    try waitFor("\(title) to be minimized") {
+      let window = NSApp.windows.first { $0.title == title }
+      window?.miniaturize(nil)
+      return window?.isMiniaturized == true ? true : nil
+    }
+  case .compose(let text):
+    try onMain {
+      (NSApp.keyWindow?.firstResponder as? NSTextView)?.setMarkedText(
+        text, selectedRange: NSRange(location: text.utf16.count, length: 0),
+        replacementRange: NSRange(location: NSNotFound, length: 0))
+    }
   case .choose(let path):
     try waitFor("a dialog") { Dialog.answer(URL(filePath: path)) }
     try waitFor("the dialog to close") { Dialog.showing == nil ? true : nil }
@@ -144,13 +205,23 @@ private func run(_ step: Step) throws -> Seen? {
       NSPasteboard.general.setString(text, forType: .string)
     }
   case .click(let title):
-    try waitFor("the button \(title)") {
+    let clicked = try waitFor("the button \(title)") {
       let button = alert()?.buttons.first { $0.title == title }
+      let window = button?.window
       button?.performClick(nil)
-      return button.map { _ in true }
+      return window
     }
+    // It fades out, and the next step must not take it for a new alert.
+    try waitFor("the alert to close") { clicked.isVisible ? nil : true }
   case .write(let text, let path):
     try Data(text.utf8).write(to: URL(filePath: path))
+  case .delete(let path):
+    try FileManager.default.removeItem(atPath: path)
+  case .wait(let path):
+    try waitFor(path) { FileManager.default.fileExists(atPath: path) ? true : nil }
+  case .quit:
+    // Quitting ends this thread too.
+    try waitFor("Skyed to quit") { nil as Bool? }
   }
   return nil
 }
@@ -181,6 +252,7 @@ private func run(_ step: Step) throws -> Seen? {
       let old = unsafeBitCast(old, to: Function.self)
       let new: @convention(block) (NSSavePanel, @escaping Handler) -> Void = { panel, handler in
         answer = nil
+        panel.noteInFront()
         old(panel, selector) { handler(answer == nil ? $0 : .OK) }
       }
       return new
@@ -231,6 +303,7 @@ private func key(_ name: String) -> (String, UInt16) {
   switch name {
   case "return": ("\r", 36)
   case "delete": ("\u{7F}", 51)
+  case "escape": ("\u{1B}", 53)
   case "left": ("\u{F702}", 123)
   case "right": ("\u{F703}", 124)
   case "down": ("\u{F701}", 125)
@@ -247,8 +320,10 @@ private func press(_ characters: String, code: UInt16, _ modifiers: NSEvent.Modi
         timestamp: ProcessInfo.processInfo.systemUptime,
         windowNumber: NSApp.keyWindow?.windowNumber ?? 0, context: nil, characters: characters,
         charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)!
-      // NSApplication only passes on keys for the menu while Skyed is in the background.
+      // The front window goes first, then the menu. NSApplication only passes on keys for the menu
+      // while Skyed is in the background.
       if modifiers.contains(.command) {
+        if type == .keyDown, NSApp.keyWindow?.performKeyEquivalent(with: event) == true { return }
         NSApp.postEvent(event, atStart: false)
       } else {
         NSApp.keyWindow?.sendEvent(event)
@@ -266,7 +341,9 @@ private func press(_ characters: String, code: UInt16, _ modifiers: NSEvent.Modi
 
 @MainActor private func alert() -> (text: String, buttons: [NSButton])? {
   // An alert is a panel with a button that Return presses. So is a dialog, but that is a subclass.
-  for window in NSApp.windows where window.isVisible && !(window is NSSavePanel) {
+  // The one in front goes first.
+  for window in [NSApp.keyWindow].compactMap(\.self) + NSApp.windows
+  where window.isVisible && !(window is NSSavePanel) {
     guard window is NSPanel, let content = window.contentView else { continue }
     let views = content.all
     let buttons = views.compactMap { $0 as? NSButton }.filter { !$0.title.isEmpty }
@@ -279,7 +356,7 @@ private func press(_ characters: String, code: UInt16, _ modifiers: NSEvent.Modi
 
 @MainActor private func look(for expected: Step.Expected) -> Seen? {
   let alert = alert()
-  let windows = NSApp.orderedWindows.filter { $0.isVisible && !($0 is NSPanel) }
+  let windows = NSApp.visibleWindows.filter { !($0 is NSPanel) }
   let dialog = Dialog.showing
   switch expected {
   case .window: guard alert == nil, dialog == nil, !windows.isEmpty else { return nil }
@@ -289,6 +366,7 @@ private func press(_ characters: String, code: UInt16, _ modifiers: NSEvent.Modi
   }
 
   var seen = Seen(windows: windows.count, alert: alert?.text)
+  seen.defaultButton = alert?.buttons.first?.window?.defaultButtonCell?.title
   if let dialog, !(dialog is NSOpenPanel), let folder = dialog.directoryURL {
     seen.suggestedFile = folder.appending(path: dialog.nameFieldStringValue).path
   }

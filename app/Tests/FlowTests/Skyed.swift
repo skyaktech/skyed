@@ -1,5 +1,6 @@
 import Driver
 import Foundation
+import Synchronization
 import Testing
 
 /// A copy of Skyed with its own bundle ID, so the tests don't touch the settings of the real one.
@@ -11,8 +12,18 @@ struct Skyed {
   private var steps: URL { folder.appending(path: "steps.json") }
   private var seen: URL { folder.appending(path: "seen.json") }
 
-  /// macOS takes copies with the same ID for the same app.
-  init(bundleID: String = "tech.skyak.skyed.tests") throws {
+  /// macOS takes copies with the same ID for the same app. It can give a file to the wrong one, and
+  /// they share their settings. So copies that run at the same time have different numbers. They are
+  /// used again, because every ID leaves a settings file behind.
+  private static let numbersInUse = Mutex<Set<Int>>([])
+  private let number: Int
+
+  init() throws {
+    number = Self.numbersInUse.withLock { used in
+      let free = (1...).first { !used.contains($0) }!
+      used.insert(free)
+      return free
+    }
     let files = FileManager.default
     folder = files.temporaryDirectory.resolvingSymlinksInPath()
       .appending(path: "skyed-\(UUID().uuidString)")
@@ -33,7 +44,7 @@ struct Skyed {
     var plist =
       try PropertyListSerialization.propertyList(from: Data(contentsOf: info), format: nil)
       as! [String: Any]
-    plist["CFBundleIdentifier"] = bundleID
+    plist["CFBundleIdentifier"] = "tech.skyak.skyed.tests.\(number)"
     plist["LSEnvironment"] = [
       "DYLD_INSERT_LIBRARIES": driver.path,
       "SKYED_DRIVER_STEPS": steps.path, "SKYED_DRIVER_SEEN": seen.path,
@@ -45,7 +56,10 @@ struct Skyed {
   private static let products = Bundle(for: Marker.self).bundleURL.deletingLastPathComponent()
   private final class Marker {}
 
-  func delete() { try? FileManager.default.removeItem(at: folder) }
+  func delete() {
+    try? FileManager.default.removeItem(at: folder)
+    _ = Self.numbersInUse.withLock { $0.remove(number) }
+  }
 
   func file(_ name: String, _ data: Data) throws -> URL {
     let file = folder.appending(path: name)
@@ -81,6 +95,7 @@ struct Skyed {
     }
     let output = try JSONDecoder().decode(Output.self, from: Data(contentsOf: seen))
     if let error = output.error { Issue.record("\(error)") }
+    if case .quit = steps.last { #expect(output.hasQuit, "Skyed has to quit, and not crash") }
     let looks = steps.count {
       switch $0 {
       case .see, .seeFile: true
