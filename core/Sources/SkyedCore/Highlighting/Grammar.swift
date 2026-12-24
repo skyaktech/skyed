@@ -12,6 +12,7 @@ import TreeSitterTypeScript
 struct Grammar: Sendable {
   let language: Language
   let query: Query
+  let isMarkdownInline: Bool
 
   static let json = Grammar(tree_sitter_json(), PackageResources.json_scm)
   static let javascript = Grammar(tree_sitter_javascript(), PackageResources.javascript_scm)
@@ -21,7 +22,7 @@ struct Grammar: Sendable {
   static let html = Grammar(tree_sitter_html(), PackageResources.html_scm)
   static let markdown = Grammar(tree_sitter_markdown(), PackageResources.markdown_scm)
   static let markdownInline = Grammar(
-    tree_sitter_markdown_inline(), PackageResources.markdown_inline_scm)
+    tree_sitter_markdown_inline(), PackageResources.markdown_inline_scm, isMarkdownInline: true)
 
   static func of(_ type: FileType) -> Grammar {
     switch type {
@@ -35,8 +36,9 @@ struct Grammar: Sendable {
   }
 
   /// The queries are part of Skyed, so one that doesn't fit its parser fails every test.
-  private init(_ parser: OpaquePointer, _ query: [UInt8]) {
+  private init(_ parser: OpaquePointer, _ query: [UInt8], isMarkdownInline: Bool = false) {
     language = Language(parser)
+    self.isMarkdownInline = isMarkdownInline
     self.query = try! Query(language: language, data: Data(query))
   }
 }

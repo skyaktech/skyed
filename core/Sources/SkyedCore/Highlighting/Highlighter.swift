@@ -27,6 +27,11 @@ public actor Highlighter {
     }
   }
 
+  private let executor = LargeStackExecutor()
+  public nonisolated var unownedExecutor: UnownedSerialExecutor {
+    executor.asUnownedSerialExecutor()
+  }
+
   private let type: FileType
   /// Nil once it has grown past the limit.
   private var text: [UInt16]?
@@ -39,6 +44,8 @@ public actor Highlighter {
     self.text = Array(text.utf16)
     self.type = type
   }
+
+  deinit { executor.stop() }
 
   /// Call this for every edit, in order. If the text grows past the limit, highlighting stops for
   /// good. To start again, make a new `Highlighter`.
@@ -102,7 +109,7 @@ private struct Painter {
   /// Code inside other code, such as a script in HTML, is parsed on its own and painted on top.
   /// It isn't kept between calls, so it can't get out of step with the text.
   mutating func paint(
-    _ tree: MutableTree?, as grammar: Grammar, in parts: [Range<Int>]? = nil, depth: Int = 0
+    _ tree: MutableTree?, as grammar: Grammar, in pieces: [TSRange]? = nil, depth: Int = 0
   ) {
     guard let tree else { return }
     let cursor = grammar.query.execute(in: tree)
@@ -124,7 +131,7 @@ private struct Painter {
       }
     }
     // What is inside goes on top. For the same text, the pattern further down in the query wins.
-    let parts = (parts ?? [range]).map { $0.clamped(to: range) }.filter { !$0.isEmpty }
+    let parts = pieces?.map { $0.units.clamped(to: range) }.filter { !$0.isEmpty } ?? [range]
     captures.sort {
       ($0.range.location, -$0.range.length, $0.patternIndex)
         < ($1.range.location, -$1.range.length, $1.patternIndex)
@@ -140,16 +147,17 @@ private struct Painter {
     // Markdown can be inside Markdown any number of times.
     guard depth < 3 else { return }
     for (node, grammar) in inner where Range(node.range)!.overlaps(range) {
-      var ranges = node.ownRanges
-      if ranges.count > 1_000 {
+      // The time for a paragraph can grow with the square of its length.
+      if grammar.isMarkdownInline && node.range.length > 10_000 { continue }
+      var own = node.ownRanges
+      if let pieces { own = own.flatMap { range in pieces.compactMap(range.intersection) } }
+      if own.count > 1_000 {
         // The parser gets very slow. This many are only in huge quotes, so what is in view will do.
-        ranges = Array(ranges.filter { Range($0.bytes.range)!.overlaps(range) }.prefix(1_000))
+        own = Array(own.filter { $0.units.overlaps(range) }.prefix(1_000))
       }
       // To the parser, no ranges means the whole text.
-      guard !ranges.isEmpty else { continue }
-      paint(
-        parse(text, as: grammar.language, in: ranges), as: grammar,
-        in: ranges.map { Range($0.bytes.range)! }, depth: depth + 1)
+      guard !own.isEmpty else { continue }
+      paint(parse(text, as: grammar.language, in: own), as: grammar, in: own, depth: depth + 1)
     }
   }
 
@@ -169,6 +177,19 @@ extension Grammar {
     let name = name.prefix { $0.isLetter }.lowercased()
     guard let type = FileType(rawValue: name) ?? FileType(fileExtension: name) else { return nil }
     self = .of(type)
+  }
+}
+
+extension TSRange {
+  fileprivate var units: Range<Int> { Range(bytes.range)! }
+
+  fileprivate func intersection(_ other: TSRange) -> TSRange? {
+    let start = bytes.lowerBound > other.bytes.lowerBound ? self : other
+    let end = bytes.upperBound < other.bytes.upperBound ? self : other
+    guard start.bytes.lowerBound < end.bytes.upperBound else { return nil }
+    return TSRange(
+      points: start.points.lowerBound..<end.points.upperBound,
+      bytes: start.bytes.lowerBound..<end.bytes.upperBound)
   }
 }
 

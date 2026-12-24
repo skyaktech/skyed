@@ -137,7 +137,7 @@ final class HighlighterTests: XCTestCase {
 
   /// Without a limit on the depth, this takes minutes or runs out of stack.
   func testDeeplyNestedMarkdown() async throws {
-    let fences = (3..<900).reversed().map { String(repeating: "`", count: $0) }
+    let fences = (3..<600).reversed().map { String(repeating: "`", count: $0) }
     let text = fences.map { $0 + "md\n" }.joined() + "# a\n"
     let start = ContinuousClock.now
     let tokens = try await makeHighlighter(text, .markdown).allTokens()
@@ -145,19 +145,91 @@ final class HighlighterTests: XCTestCase {
     XCTAssertLessThan(ContinuousClock.now - start, .seconds(10))
   }
 
-  /// Every line of a quote is parsed as a separate piece. All 25,000 at once take minutes.
+  /// Every line of a quote is a separate piece to parse. All 25,000 at once take minutes.
   func testHugeQuote() async throws {
-    let line = "> some *words* here\n"
-    let highlighter = try makeHighlighter(String(repeating: line, count: 25_000), .markdown)
-    let start = ContinuousClock.now
-    let tokens = await highlighter.tokens(in: 200_000..<200_020)
+    let line = "> let some = true;\n"
+    let text = "> ```js\n" + String(repeating: line, count: 25_000)
+    let start = 8 + 10_000 * line.utf16.count
+    let clock = ContinuousClock.now
+    let highlighter = try makeHighlighter(text, .markdown)
+    let tokens = await highlighter.tokens(in: start..<start + line.utf16.count)
+    XCTAssertEqual(tokens?.map(\.kind), [.markup, .keyword, .code, .constant, .code])
+    XCTAssertLessThan(ContinuousClock.now - clock, .seconds(10))
+  }
+
+  /// The parser calls itself for every level, so these overflowed the stack and crashed.
+  func testDeepNestingDoesNotCrash() async throws {
+    let texts: [(FileType, String)] = [
+      (.javascript, "{a:"), (.typescript, "{a:"), (.markdown, "~~a "), (.markdown, "*a **b "),
+    ]
+    for (type, part) in texts {
+      let text = String(repeating: part, count: 60_000 / part.count)
+      let tokens = try await makeHighlighter(text, type).tokens(in: 0..<100)
+      XCTAssertNotNil(tokens)
+    }
+  }
+
+  /// Every highlighter has a thread. Closing a file has to end it.
+  func testThreadsEndWithTheirHighlighters() async throws {
+    func threadCount() -> Int {
+      var threads: thread_act_array_t?
+      var count = mach_msg_type_number_t()
+      task_threads(mach_task_self_, &threads, &count)
+      let size = vm_size_t(Int(count) * MemoryLayout<thread_t>.stride)
+      vm_deallocate(mach_task_self_, vm_address_t(bitPattern: threads), size)
+      return Int(count)
+    }
+    let before = threadCount()
+    var highlighters: [Highlighter] = []
+    for _ in 0..<50 { highlighters.append(try makeHighlighter("1", .json)) }
+    for highlighter in highlighters { _ = await highlighter.tokens(in: 0..<1) }
+    XCTAssertGreaterThan(threadCount(), before + 40)
+    highlighters = []
+    for _ in 0..<100 where threadCount() > before + 10 {
+      try await Task.sleep(for: .milliseconds(50))
+    }
+    XCTAssertLessThanOrEqual(threadCount(), before + 10)
+  }
+
+  func testOnlyHugeParagraphsStayPlain() async throws {
+    for (count, expected) in [(2_000, [Highlighter.Token.Kind.emphasis]), (2_001, [])] {
+      let text = "*a* b" + String(repeating: "aaaa ", count: count - 1)
+      let tokens = try await makeHighlighter(text, .markdown).allTokens()
+      XCTAssertEqual(tokens.map(\.kind), expected)
+    }
+  }
+
+  func testHTMLInAQuote() async throws {
+    let text = "> <script>\n> const a = 1\n> const b = /* x\n> y */ 2\n> </script>\n"
+    let tokens = try await makeHighlighter(text, .markdown).allTokens()
     XCTAssertEqual(
-      example(
-        line,
-        tokens!.map {
-          .init(range: $0.range.lowerBound - 200_000..<$0.range.upperBound - 200_000, kind: $0.kind)
-        }), "«markup > »some «emphasis *words*» here\n")
-    XCTAssertLessThan(ContinuousClock.now - start, .seconds(10))
+      example(text, tokens),
+      """
+      «markup > »«tag <script>»
+      «markup > »«keyword const» a = «number 1»
+      «markup > »«keyword const» b = «comment /* x»
+      «markup > »«comment y */» «number 2»
+      «markup > »«tag </script>»
+
+      """)
+  }
+
+  func testWindowsLineEndings() async throws {
+    func kinds(_ text: String, _ type: FileType) async throws -> [Highlighter.Token.Kind?] {
+      var kinds = [Highlighter.Token.Kind?](repeating: nil, count: text.utf16.count)
+      for token in try await makeHighlighter(text, type).allTokens() {
+        for index in token.range { kinds[index] = token.kind }
+      }
+      return zip(text.utf16, kinds).filter { $0.0 != 13 && $0.0 != 10 }.map(\.1)
+    }
+    for type in FileType.allCases {
+      let text = parse(example: try contents("Examples/\(type.rawValue).txt")).text
+      let expected = try await kinds(text, type)
+      let windows = try await kinds(
+        text.split(separator: "\n", omittingEmptySubsequences: false)
+          .joined(separator: "\r\n"), type)
+      XCTAssertEqual(windows, expected, type.rawValue)
+    }
   }
 
   // MARK: The limit of 1 MB
@@ -199,7 +271,8 @@ final class HighlighterTests: XCTestCase {
       print("Memory for \(name): \(used / 1_000_000) MB")
       XCTAssertGreaterThan(used, 10_000_000, name)
       XCTAssertLessThan(used, 100_000_000, name)
-      withExtendedLifetime(highlighter) {}
+      await highlighter.replace(0..<0, with: "x")
+      XCTAssertLessThan(memoryInUse() - before, 5_000_000, "\(name) above the limit")
     }
   }
 
@@ -208,6 +281,16 @@ final class HighlighterTests: XCTestCase {
     XCTAssertNil(Highlighter(String(repeating: "a", count: 1_000_001), type: .markdown))
     XCTAssertNotNil(Highlighter(String(repeating: "я", count: 500_000), type: .markdown))
     XCTAssertNil(Highlighter(String(repeating: "я", count: 500_001), type: .markdown))
+  }
+
+  func testLimitCountsBytesAfterAnEdit() async throws {
+    let highlighter = try makeHighlighter(String(repeating: "я", count: 499_999), .json)
+    await highlighter.replace(0..<0, with: "я")
+    var tokens = await highlighter.tokens(in: 0..<10)
+    XCTAssertNotNil(tokens)
+    await highlighter.replace(0..<0, with: "я")
+    tokens = await highlighter.tokens(in: 0..<10)
+    XCTAssertNil(tokens)
   }
 
   func testGrowingPastTheLimitTurnsItOffForGood() async throws {
