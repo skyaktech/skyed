@@ -12,10 +12,15 @@ macOS 27 or newer, on Apple silicon.
 
 ```sh
 make app
-open -a "$PWD/app/.build/Skyed.app" some-file.txt
+ln -s "$PWD/app/.build/Skyed.app/Contents/Helpers/skyed" /opt/homebrew/bin/
 ```
 
-This builds the app and opens a file with it.
+This builds the app and adds the `skyed` command. Any folder in your `PATH` works. The link has to point into the app, so don't copy the command.
+
+```sh
+skyed notes.txt         # Saving creates the file if it doesn't exist yet.
+skyed src/main.rs:42    # Goes to line 42.
+```
 
 ```sh
 make check

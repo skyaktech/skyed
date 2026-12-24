@@ -1,4 +1,5 @@
 import AppKit
+import SkyedCore
 
 /// Plain text that nothing changes except the person typing.
 final class TextView: NSTextView {
@@ -50,6 +51,14 @@ final class TextView: NSTextView {
       let isCR = bytes[first] == 13
       lineBreak = isCR ? (bytes[first...].dropFirst().first == 10 ? "\r\n" : "\r") : "\n"
     }
+  }
+
+  /// Puts the cursor at the start of this line, or of the closest one there is.
+  func go(toLine line: Int) {
+    let lines = LineIndex(string as NSString)
+    let start = lines.start(ofLine: min(max(line, 1), lines.lineCount))!
+    setSelectedRange(NSRange(location: start, length: 0))
+    centerSelectionInVisibleArea(nil)
   }
 
   /// Return adds the line break that the file uses, taken from its first line. With Option or

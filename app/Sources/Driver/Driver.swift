@@ -74,6 +74,8 @@ public enum Step: Codable, Sendable {
   case press(String)
   /// Waits until Skyed shows this, then notes everything it shows.
   case see(Expected)
+  /// Waits until the frontmost window has this title, then notes everything it shows.
+  case seeFile(String)
   /// Picks this file in the Open or Save dialog that is showing.
   case choose(path: String)
   /// Closes the Open or Save dialog that is showing.
@@ -96,6 +98,9 @@ public struct Seen: Codable, Equatable, Sendable {
   public var isEdited = false
   public var canUndo = false
   public var windows = 0
+  /// How many UTF-16 units are before the cursor.
+  public var cursor = 0
+  public var cursorIsVisible = false
   /// All text in the alert, if there is one.
   public var alert: String?
   /// The folder and name that the Save dialog suggests.
@@ -123,6 +128,10 @@ private func run(_ step: Step) throws -> Seen? {
       modifiers.contains(.shift) ? characters.uppercased() : characters, code: code, modifiers)
   case .see(let expected):
     return try waitFor("\(expected)") { look(for: expected) }
+  case .seeFile(let title):
+    return try waitFor("the window \(title)") {
+      look(for: .window).flatMap { $0.title == title ? $0 : nil }
+    }
   case .choose(let path):
     try waitFor("a dialog") { Dialog.answer(URL(filePath: path)) }
     try waitFor("the dialog to close") { Dialog.showing == nil ? true : nil }
@@ -276,7 +285,7 @@ private func press(_ characters: String, code: UInt16, _ modifiers: NSEvent.Modi
   case .window: guard alert == nil, dialog == nil, !windows.isEmpty else { return nil }
   case .dialog: guard dialog != nil else { return nil }
   case .alert: guard alert != nil else { return nil }
-  case .noWindow: guard windows.isEmpty, alert == nil else { return nil }
+  case .noWindow: guard windows.isEmpty, alert == nil, dialog == nil else { return nil }
   }
 
   var seen = Seen(windows: windows.count, alert: alert?.text)
@@ -288,7 +297,14 @@ private func press(_ characters: String, code: UInt16, _ modifiers: NSEvent.Modi
     seen.subtitle = window.subtitle
     seen.isEdited = window.isDocumentEdited
     seen.canUndo = window.undoManager?.canUndo ?? false
-    seen.text = window.contentView?.all.lazy.compactMap { $0 as? NSTextView }.first?.string ?? ""
+    if let textView = window.contentView?.all.lazy.compactMap({ $0 as? NSTextView }).first {
+      seen.text = textView.string
+      seen.cursor = textView.selectedRange().location
+      let cursor = textView.firstRect(
+        forCharacterRange: NSRange(location: seen.cursor, length: 0), actualRange: nil)
+      let visible = window.convertToScreen(textView.convert(textView.visibleRect, to: nil))
+      seen.cursorIsVisible = visible.minY <= cursor.minY && cursor.maxY <= visible.maxY
+    }
   }
   return seen
 }
