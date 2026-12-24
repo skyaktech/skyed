@@ -217,7 +217,7 @@ Before you start, your Mac needs macOS 27 and Xcode 27. Check with `sw_vers` and
   *Done when:* loading then saving gives identical bytes for every text sample.
 - [x] **3.2 Saving.** Keeps permissions, extended attributes and symlinks.
   *Done when:* tests pass for being killed mid-save, a full disk, a read-only file, a missing folder, and a file that changed on disk.
-- [ ] **3.3 Lines.** Converts between a position and a line number.
+- [x] **3.3 Lines.** Converts between a position and a line number.
   *Done when:* after 10,000 random edits, the answers match a full recount.
 - [ ] **3.4 Find and replace.** Plain text, match case, regular expressions with groups.
   *Done when:* it's correct around emoji and accents, a bad pattern gives a clear error, and a slow pattern can be cancelled.
