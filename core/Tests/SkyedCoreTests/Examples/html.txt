@@ -1,0 +1,18 @@
+«tag <!DOCTYPE html>»
+«tag <html» «attribute lang»=«string "en"»«tag >»
+«tag <head>»
+  «tag <style>»
+    body { margin: 0; }
+  «tag </style>»
+«tag </head>»
+«tag <body>»
+  «comment <!-- A comment»
+«comment        on two lines -->»
+  «tag <p» «attribute class»=«string 'big'» «attribute hidden» «attribute width»=«string 5»«tag >»Fish «escape &amp;» chips 😀«tag </p>»
+  «tag <br/>»
+  «tag <script>»
+    «keyword const» part = { «property word»: «string "a"» };
+    «keyword if» (part.«property word») «function alert»(«string `»${«number 1»}«string `»);
+  «tag </script>»
+«tag </body>»
+«tag </html>»

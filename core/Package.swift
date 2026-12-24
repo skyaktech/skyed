@@ -5,8 +5,29 @@ let package = Package(
   name: "core",
   platforms: [.macOS("27.0")],
   products: [.library(name: "SkyedCore", targets: ["SkyedCore"])],
+  // Why these: docs/decisions/002-highlighting.md. Package.resolved pins their commits too.
+  dependencies: [
+    .package(url: "https://github.com/tree-sitter/swift-tree-sitter", exact: "0.10.0"),
+    .package(url: "https://github.com/tree-sitter/tree-sitter-html", exact: "0.23.2"),
+    .package(url: "https://github.com/tree-sitter/tree-sitter-javascript", exact: "0.23.1"),
+    .package(url: "https://github.com/tree-sitter/tree-sitter-json", exact: "0.24.8"),
+    .package(url: "https://github.com/tree-sitter-grammars/tree-sitter-markdown", exact: "0.5.4"),
+    .package(url: "https://github.com/tree-sitter/tree-sitter-rust", exact: "0.24.2"),
+    .package(url: "https://github.com/tree-sitter/tree-sitter-typescript", exact: "0.23.2"),
+  ],
   targets: [
-    .target(name: "SkyedCore"),
-    .testTarget(name: "SkyedCoreTests", dependencies: ["SkyedCore"]),
+    .target(
+      name: "SkyedCore",
+      dependencies: [
+        .product(name: "SwiftTreeSitter", package: "swift-tree-sitter"),
+        .product(name: "TreeSitterHTML", package: "tree-sitter-html"),
+        .product(name: "TreeSitterJavaScript", package: "tree-sitter-javascript"),
+        .product(name: "TreeSitterJSON", package: "tree-sitter-json"),
+        .product(name: "TreeSitterMarkdown", package: "tree-sitter-markdown"),
+        .product(name: "TreeSitterRust", package: "tree-sitter-rust"),
+        .product(name: "TreeSitterTypeScript", package: "tree-sitter-typescript"),
+      ],
+      resources: [.embedInCode("Highlighting/Queries")]),
+    .testTarget(name: "SkyedCoreTests", dependencies: ["SkyedCore"], exclude: ["Examples"]),
   ]
 )

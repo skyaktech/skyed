@@ -1,0 +1,36 @@
+«comment //! A crate.»
+«attribute #![allow(dead_code)]»
+
+«keyword use» std::collections::{«type HashMap», «keyword self»};
+
+«comment /// A user.»
+«attribute #[derive(»«type Debug»«attribute , »«type Clone»«attribute )]»
+«keyword pub» «keyword struct» «type User»<«type 'a»> {
+    «keyword pub» «property name»: &«type 'a» «type str»,
+    «property scores»: «type Vec»<«type f32»>,
+}
+
+«keyword impl»<«type 'a»> «type User»<«type 'a»> {
+    «keyword pub» «keyword fn» «function best»(&«keyword self», limit: «type f32») -> «type Option»<«type f32»> {
+        «comment // Not a doc comment 😀»
+        «keyword let» «keyword mut» all = «keyword self».«property scores».«function iter»().«function copied»();
+        all.«function filter»(|s| *s > limit).«function reduce»(«type f32»::max)
+    }
+}
+
+«keyword enum» «type Event» {
+    «type Key»(«type char»),
+    «type Move» { «property x»: «type i32» },
+}
+
+«comment /* Block»
+«comment    comment */»
+«keyword const» «constant MAX_SIZE»: «type usize» = «number 0xff» + «number 1_000»;
+
+«keyword fn» «function handle»(event: «type Event») -> «type String» {
+    «keyword match» event {
+        «type Event»::«type Key»(«string '\n'») => «string "a»«escape \t»«string b"».«function to_string»(),
+        «type Event»::«type Move» { «property x» } «keyword if» x > «number 1.5» «keyword as» «type i32» => «function format!»(«string "{}"», «function double»(x)),
+        _ => «type String»::«function from»(«string r#"raw "text""#»),
+    }
+}

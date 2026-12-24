@@ -1,0 +1,42 @@
+import Foundation
+import SwiftTreeSitter
+import TreeSitterHTML
+import TreeSitterJSON
+import TreeSitterJavaScript
+import TreeSitterMarkdown
+import TreeSitterMarkdownInline
+import TreeSitterRust
+import TreeSitterTypeScript
+
+/// How to parse a language, and what to highlight in it. Each is made once, when it is first used.
+struct Grammar: Sendable {
+  let language: Language
+  let query: Query
+
+  static let json = Grammar(tree_sitter_json(), PackageResources.json_scm)
+  static let javascript = Grammar(tree_sitter_javascript(), PackageResources.javascript_scm)
+  static let typescript = Grammar(
+    tree_sitter_typescript(), PackageResources.javascript_scm + PackageResources.typescript_scm)
+  static let rust = Grammar(tree_sitter_rust(), PackageResources.rust_scm)
+  static let html = Grammar(tree_sitter_html(), PackageResources.html_scm)
+  static let markdown = Grammar(tree_sitter_markdown(), PackageResources.markdown_scm)
+  static let markdownInline = Grammar(
+    tree_sitter_markdown_inline(), PackageResources.markdown_inline_scm)
+
+  static func of(_ type: FileType) -> Grammar {
+    switch type {
+    case .json: json
+    case .javascript: javascript
+    case .typescript: typescript
+    case .rust: rust
+    case .markdown: markdown
+    case .html: html
+    }
+  }
+
+  /// The queries are part of Skyed, so one that doesn't fit its parser fails every test.
+  private init(_ parser: OpaquePointer, _ query: [UInt8]) {
+    language = Language(parser)
+    self.query = try! Query(language: language, data: Data(query))
+  }
+}

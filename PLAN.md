@@ -48,7 +48,7 @@ Frozen on 23 December 2026, after step 1.3 measured real apps. The starting valu
 
 A window can appear before its text does, so these start times flatter the three apps compared with the first row above. Memory is read 5 seconds after the window appears.
 
-**Why highlighting stops at 1 MB:** in a test for this plan, tree-sitter (the parser Zed uses) needed 28 to 78 times the file's size in memory. That was about 28x for JSON, 41x for Rust, 49x for TypeScript and 78x for Markdown. A 100 MB JSON file took 2.8 GB and 11 seconds. The test used generated files on Linux, so check it again on your Mac in step 3.5.
+**Why highlighting stops at 1 MB:** in a test for this plan, tree-sitter (the parser Zed uses) needed 28 to 78 times the file's size in memory. That was about 28x for JSON, 41x for Rust, 49x for TypeScript and 78x for Markdown. A 100 MB JSON file took 2.8 GB and 11 seconds. The test used generated files on Linux. Step 3.5 measured it again on your Mac with the 1 MB samples: 27x for JSON, 38x for Rust, 40x for TypeScript and 81x for Markdown, so the limit stays. See [002-highlighting.md](docs/decisions/002-highlighting.md).
 
 ## Swift or Rust: the bake-off
 
@@ -221,7 +221,7 @@ Before you start, your Mac needs macOS 27 and Xcode 27. Check with `sw_vers` and
   *Done when:* after 10,000 random edits, the answers match a full recount.
 - [ ] **3.4 Find and replace.** Plain text, match case, regular expressions with groups.
   *Done when:* it's correct around emoji and accents, a bad pattern gives a clear error, and a slow pattern can be cancelled.
-- [ ] **3.5 File types and highlighting.** Picks the language from the file extension.
+- [x] **3.5 File types and highlighting.** Picks the language from the file extension.
   *Done when:* results match saved examples for all six languages, highlighting stays off above 1 MB, and memory is re-measured on your Mac.
 
 ### Milestone 4: first usable version (0.1)

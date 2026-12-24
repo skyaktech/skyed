@@ -1,0 +1,5 @@
+{
+  «property "name"»: «string "Zoë 😀 »«escape \"»«string quoted»«escape \"\u»«string 00e9"»,
+  «property "ke»«escape \t»«property y"»: [«number 1», «number -2.5e-3», «constant true», «constant false», «constant null»],
+  «property "nested"»: { «property "empty"»: {} }
+}
