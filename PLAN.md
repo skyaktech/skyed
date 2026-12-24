@@ -213,7 +213,7 @@ Before you start, your Mac needs macOS 27 and Xcode 27. Check with `sw_vers` and
 
 ### Milestone 3: core, no window yet
 
-- [ ] **3.1 Loading.** UTF-8, UTF-16, all line endings, missing final newline, empty files. Refuses binary files. Any other encoding opens read-only with a warning, so it can't be damaged.
+- [x] **3.1 Loading.** UTF-8, UTF-16, all line endings, missing final newline, empty files. Refuses binary files. Any other encoding opens read-only with a warning, so it can't be damaged.
   *Done when:* loading then saving gives identical bytes for every text sample.
 - [ ] **3.2 Saving.** Keeps permissions, extended attributes and symlinks.
   *Done when:* tests pass for being killed mid-save, a full disk, a read-only file, a missing folder, and a file that changed on disk.

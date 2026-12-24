@@ -1,24 +1,29 @@
-.PHONY: bench check format-check lint test test-bench test-repository testdata
+.PHONY: bench check format-check lint test test-bench test-core test-repository testdata
 
 # Where `make testdata` puts the sample files.
 TESTDATA = testdata
 
-# Everything CI runs. The tests and coverage limits of `core` join these targets when it
-# starts in step 3.1.
+# Everything CI runs.
 check: format-check lint test
 
 format-check:
 	./scripts/check-format.sh
-	swift format lint --strict --recursive bench
+	swift format lint --strict --recursive bench core
 
 lint:
 	for file in scripts/*.sh tests/*.sh; do bash -n "$$file" || exit 1; done
 
-test: test-repository test-bench
+test: test-repository test-core test-bench
 
 test-repository:
 	./tests/repository_test.sh
 	/usr/bin/python3 tests/testdata_test.py
+	/usr/bin/python3 tests/coverage_test.py
+
+# Loads every sample file, so it makes them first.
+test-core: testdata
+	swift test --package-path core --enable-code-coverage
+	./scripts/check-coverage.py "$$(swift test --package-path core --show-codecov-path)"
 
 # Every run makes identical files, about 260 MB in total.
 testdata:
