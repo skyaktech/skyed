@@ -20,7 +20,7 @@ This runs everything CI runs. Changes reach `main` only through pull requests wi
 make testdata
 ```
 
-This makes the sample files in `testdata/`, about 260 MB. It needs Xcode's Python. Git tracks only their checksums, in `testdata/SHA256SUMS`.
+This makes the sample files in `testdata/`, about 260 MB. `make check` does it too. It needs Xcode's Python. Git tracks only their checksums, in `testdata/SHA256SUMS`.
 
 ## License
 
