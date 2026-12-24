@@ -219,7 +219,7 @@ Before you start, your Mac needs macOS 27 and Xcode 27. Check with `sw_vers` and
   *Done when:* tests pass for being killed mid-save, a full disk, a read-only file, a missing folder, and a file that changed on disk.
 - [ ] **3.3 Lines.** Converts between a position and a line number.
   *Done when:* after 10,000 random edits, the answers match a full recount.
-- [ ] **3.4 Find and replace.** Plain text, match case, regular expressions with groups.
+- [x] **3.4 Find and replace.** Plain text, match case, regular expressions with groups.
   *Done when:* it's correct around emoji and accents, a bad pattern gives a clear error, and a slow pattern can be cancelled.
 - [ ] **3.5 File types and highlighting.** Picks the language from the file extension.
   *Done when:* results match saved examples for all six languages, highlighting stays off above 1 MB, and memory is re-measured on your Mac.
