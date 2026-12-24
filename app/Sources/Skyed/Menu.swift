@@ -42,6 +42,9 @@ import AppKit
       item("Paste", #selector(NSText.paste), "v"),
       item("Select All", #selector(NSText.selectAll), "a"),
       .separator(),
+      item("Find…", #selector(Editor.find), "f"),
+      item("Find Next", #selector(Editor.findNext), "g"),
+      item("Find Previous", #selector(Editor.findPrevious), "G"),
       item("Go to Line…", #selector(Editor.goToLine), "l"),
     ])
   return menu

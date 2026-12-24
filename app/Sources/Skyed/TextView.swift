@@ -133,6 +133,19 @@ final class TextView: NSTextView {
     }
   }
 
+  /// One edit with its own undo.
+  func replace(_ range: Range<Int>, with text: String) {
+    breakUndoCoalescing()
+    insertText(text, replacementRange: NSRange(range))
+    breakUndoCoalescing()
+    // What belongs to the same undo ends with the next event, but a search doesn't end in one. So
+    // without this, undo would also take back what is typed next.
+    let event = NSEvent.otherEvent(
+      with: .applicationDefined, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+      context: nil, subtype: 0, data1: 0, data2: 0)!
+    NSApp.postEvent(event, atStart: true)
+  }
+
   /// Return adds the line break that the file uses, taken from its first line. With Option or
   /// Control too, where macOS would add other ones.
   override func insertNewline(_: Any?) { insertText(lineBreak, replacementRange: selectedRange()) }
