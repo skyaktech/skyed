@@ -226,7 +226,7 @@ Before you start, your Mac needs macOS 27 and Xcode 27. Check with `sw_vers` and
 
 ### Milestone 4: first usable version (0.1)
 
-- [ ] **4.1 One window.** Open, edit, undo, save, Save As.
+- [x] **4.1 One window.** Open, edit, undo, save, Save As.
   *Done when:* flows 1 and 7 pass.
 - [ ] **4.2 The `skyed` command.** Includes `file:line` and names that don't exist yet.
   *Done when:* flow 2 passes, and ten calls in a row leave one Dock icon.

@@ -1,4 +1,4 @@
-.PHONY: bench check format-check lint test test-bench test-core test-repository testdata
+.PHONY: app bench check format-check lint test test-app test-bench test-core test-repository testdata
 
 # Where `make testdata` puts the sample files.
 TESTDATA = testdata
@@ -8,12 +8,12 @@ check: format-check lint test
 
 format-check:
 	./scripts/check-format.sh
-	swift format lint --strict --recursive bench core
+	swift format lint --strict --recursive app bench core
 
 lint:
-	for file in scripts/*.sh tests/*.sh; do bash -n "$$file" || exit 1; done
+	for file in app/*.sh scripts/*.sh tests/*.sh; do bash -n "$$file" || exit 1; done
 
-test: test-repository test-core test-bench
+test: test-repository test-core test-bench test-app
 
 test-repository:
 	./tests/repository_test.sh
@@ -32,6 +32,14 @@ testdata:
 # Each test launches its own copy of a small app and mostly waits, so they can overlap.
 test-bench:
 	swift test --package-path bench --parallel
+
+# Builds app/.build/Skyed.app.
+app:
+	./app/build.sh
+
+# Each test launches its own copy of the real app, in the background.
+test-app:
+	swift test --package-path app --only-use-versions-from-resolved-file
 
 # make bench APP="/Applications/CotEditor.app" FILE=some.rs ARGS="--json report.json"
 bench:

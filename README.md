@@ -2,13 +2,20 @@
 
 A small, fast text editor for the Mac: Notepad with syntax highlighting. Open a file, read it, change a few lines, save, close.
 
-**Status:** early groundwork. There is no app to download yet. [PLAN.md](PLAN.md) has the scope, the steps and the progress.
+**Status:** early. You can build an app that opens, edits and saves files, but don't rely on it yet: until step 4.3, it closes without asking about unsaved changes. [PLAN.md](PLAN.md) has the scope, the steps and the progress.
 
 ## Requirements
 
 macOS 27 or newer, on Apple silicon.
 
 ## Development
+
+```sh
+make app
+open -a "$PWD/app/.build/Skyed.app" some-file.txt
+```
+
+This builds the app and opens a file with it.
 
 ```sh
 make check
