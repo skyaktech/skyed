@@ -32,7 +32,10 @@ public func start() {
   method_exchangeImplementations(
     class_getInstanceMethod(NSWindow.self, #selector(NSWindow.makeKeyAndOrderFront))!,
     class_getInstanceMethod(NSWindow.self, #selector(NSWindow.noteAndMakeKeyAndOrderFront))!)
-  MainActor.assumeIsolated { Dialog.install() }
+  MainActor.assumeIsolated {
+    Dialog.install()
+    recordDrawing()
+  }
   // After every step, because the last one can quit Skyed.
   let output = Mutex(Output())
   @Sendable func note(_ change: (inout Output) -> Void) {
@@ -111,6 +114,10 @@ public enum Step: Codable, Sendable {
   case front(String)
   /// Minimizes the window with this title.
   case minimize(String)
+  /// Makes the frontmost window this wide.
+  case resize(width: Double)
+  /// Scrolls down this many points, or up.
+  case scroll(Double)
   /// Starts to type a character that takes several keys, such as an accent, but doesn't finish it.
   case compose(String)
   /// Waits until the frontmost window has this title, then notes everything it shows.
@@ -143,7 +150,9 @@ public enum Step: Codable, Sendable {
 public struct Seen: Codable, Equatable, Sendable {
   public var title = ""
   public var subtitle = ""
+  /// Empty above 2 million UTF-16 units, because reporting it takes long.
   public var text = ""
+  public var rows: [Row] = []
   public var isEdited = false
   public var canUndo = false
   public var windows = 0
@@ -154,6 +163,7 @@ public struct Seen: Codable, Equatable, Sendable {
   public var alert: String?
   /// The button that Return presses. Alerts ignore the Return key of the driver.
   public var defaultButton: String?
+  public var defaultButtonIsEnabled = false
   /// The folder and name that the Save dialog suggests.
   public var suggestedFile: String?
   /// Characters that had a wrong color for a moment while the driver was watching.
@@ -199,6 +209,19 @@ private func run(_ step: Step) throws -> Seen? {
       let window = NSApp.windows.first { $0.title == title }
       window?.miniaturize(nil)
       return window?.isMiniaturized == true ? true : nil
+    }
+  case .resize(let width):
+    try onMain {
+      let window = NSApp.keyWindow!
+      window.setContentSize(NSSize(width: width, height: window.contentLayoutRect.height))
+    }
+  case .scroll(let distance):
+    try onMain {
+      let clipView = textView()!.enclosingScrollView!.contentView
+      var bounds = clipView.bounds
+      bounds.origin.y += distance
+      clipView.scroll(to: clipView.constrainBoundsRect(bounds).origin)
+      clipView.enclosingScrollView!.reflectScrolledClipView(clipView)
     }
   case .compose(let text):
     try onMain {
@@ -387,7 +410,9 @@ func press(_ characters: String, code: UInt16, _ modifiers: NSEvent.ModifierFlag
   }
 
   var seen = Seen(windows: windows.count, alert: alert?.text)
-  seen.defaultButton = alert?.buttons.first?.window?.defaultButtonCell?.title
+  let defaultButton = alert?.buttons.first?.window?.defaultButtonCell
+  seen.defaultButton = defaultButton?.title
+  seen.defaultButtonIsEnabled = defaultButton?.isEnabled ?? false
   if let dialog, !(dialog is NSOpenPanel), let folder = dialog.directoryURL {
     seen.suggestedFile = folder.appending(path: dialog.nameFieldStringValue).path
   }
@@ -397,7 +422,8 @@ func press(_ characters: String, code: UInt16, _ modifiers: NSEvent.ModifierFlag
     seen.isEdited = window.isDocumentEdited
     seen.canUndo = window.undoManager?.canUndo ?? false
     if let textView = window.textView {
-      seen.text = textView.string
+      if textView.textStorage!.length <= 2_000_000 { seen.text = textView.string }
+      seen.rows = textView.rows
       seen.cursor = textView.selectedRange().location
       let cursor = textView.firstRect(
         forCharacterRange: NSRange(location: seen.cursor, length: 0), actualRange: nil)

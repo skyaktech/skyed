@@ -62,6 +62,7 @@ import SkyedCore
     scrollView.documentView = textView
 
     window.contentView = scrollView
+    window.contentMinSize = NSSize(width: 300, height: 100)
     window.initialFirstResponder = textView
     window.delegate = self
     window.isReleasedWhenClosed = false
@@ -92,6 +93,34 @@ import SkyedCore
     alert.messageText = title
     alert.informativeText = text
     alert.beginSheetModal(for: window)
+  }
+
+  // MARK: Go to line
+
+  private var goButton: NSButton?
+
+  @objc func goToLine(_: Any?) {
+    textView.finishInput()
+    let alert = NSAlert()
+    alert.messageText = "Go to Line"
+    alert.informativeText = "Enter a number from 1 to \(textView.lineCount)."
+    let field = NSTextField(string: String(textView.currentLine))
+    field.frame.size.width = 200
+    field.delegate = self
+    field.setAccessibilityLabel("Line number")
+    alert.accessoryView = field
+    goButton = alert.addButton(withTitle: "Go")
+    alert.addButton(withTitle: "Cancel")
+    alert.window.initialFirstResponder = field
+    alert.beginSheetModal(for: window) { [self] response in
+      goButton = nil
+      guard response == .alertFirstButtonReturn, let line = Self.line(in: field) else { return }
+      textView.go(toLine: line)
+    }
+  }
+
+  private static func line(in field: NSTextField) -> Int? {
+    Int(field.stringValue.trimmingCharacters(in: .whitespaces))
   }
 
   // MARK: Closing
@@ -231,7 +260,11 @@ import SkyedCore
   }
 }
 
-extension Editor: NSTextViewDelegate, NSWindowDelegate, NSMenuItemValidation {
+extension Editor: NSTextViewDelegate, NSTextFieldDelegate, NSWindowDelegate, NSMenuItemValidation {
+  func controlTextDidChange(_ notification: Notification) {
+    goButton?.isEnabled = Self.line(in: notification.object as! NSTextField) != nil
+  }
+
   func textDidChange(_: Notification) {
     window.isDocumentEdited = true
     canDiscard = false
@@ -250,6 +283,7 @@ extension Editor: NSTextViewDelegate, NSWindowDelegate, NSMenuItemValidation {
     switch item.action {
     case #selector(saveFile): canSave
     case #selector(saveFileAs): encoding != nil
+    case #selector(goToLine): window.attachedSheet == nil
     default: true
     }
   }

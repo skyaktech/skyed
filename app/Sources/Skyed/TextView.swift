@@ -4,6 +4,10 @@ import SkyedCore
 /// Plain text that nothing changes except the person typing.
 final class TextView: NSTextView {
   private var lineBreak = "\n"
+  /// How many lines there were when the numbers were last drawn completely.
+  private var numberedLines = 0
+
+  private static let textFont = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
 
   /// With TextKit 1: see docs/decisions/001-stack.md.
   static func make() -> (TextView, LayoutManager) {
@@ -23,7 +27,7 @@ final class TextView: NSTextView {
     view.autoresizingMask = .width
     view.maxSize = NSSize(width: unlimited, height: unlimited)
     view.isRichText = false
-    view.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
+    view.font = textFont
     view.textColor = .textColor
     view.allowsUndo = true
 
@@ -45,6 +49,7 @@ final class TextView: NSTextView {
 
   func load(_ text: String) {
     string = text
+    updateLineNumbers()
     setSelectedRange(NSRange(location: 0, length: 0))
     let bytes = text.utf8
     if let first = bytes.firstIndex(where: { $0 == 10 || $0 == 13 }) {
@@ -55,10 +60,77 @@ final class TextView: NSTextView {
 
   /// Puts the cursor at the start of this line, or of the closest one there is.
   func go(toLine line: Int) {
-    let lines = LineIndex(string as NSString)
     let start = lines.start(ofLine: min(max(line, 1), lines.lineCount))!
     setSelectedRange(NSRange(location: start, length: 0))
     centerSelectionInVisibleArea(nil)
+  }
+
+  var lineCount: Int { lines.lineCount }
+  var currentLine: Int { lines.line(at: selectedRange().location) }
+  private var lines: LineIndex { (layoutManager as! LayoutManager).lines }
+
+  // MARK: Line numbers
+
+  // The text view draws them itself and not in an NSRulerView, so that they always match the text
+  // next to them, also while it scrolls.
+
+  private static let digitWidth = ("0" as NSString).size(withAttributes: [.font: textFont]).width
+
+  /// Macs center the text between two equal insets. This moves both to the left of it.
+  override var textContainerOrigin: NSPoint {
+    NSPoint(x: textContainerInset.width * 2, y: textContainerInset.height)
+  }
+
+  private func updateLineNumbers() {
+    guard lineCount != numberedLines else { return }
+    numberedLines = lineCount
+    // Room for three digits or more, and for one on both sides.
+    let digits = max(String(lineCount).count, 3) + 2
+    let inset = NSSize(width: ceil(CGFloat(digits) * Self.digitWidth) / 2, height: 0)
+    if inset != textContainerInset { textContainerInset = inset }
+    // AppKit only draws the rows again that changed or moved, but the others have new numbers too.
+    needsDisplay = true
+  }
+
+  override func didChangeText() {
+    super.didChangeText()
+    updateLineNumbers()
+  }
+
+  override func drawBackground(in rect: NSRect) {
+    super.drawBackground(in: rect)
+    guard let layoutManager, let textContainer, let textStorage else { return }
+    let origin = textContainerOrigin
+    let rows = NSRect(
+      x: 0, y: rect.minY - origin.y, width: textContainer.size.width, height: rect.height)
+    let glyphs = layoutManager.glyphRange(forBoundingRect: rows, in: textContainer)
+    let visible = layoutManager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+    let attributes: [NSAttributedString.Key: Any] = [
+      .font: Self.textFont, .foregroundColor: NSColor.secondaryLabelColor,
+    ]
+    for line in lines.line(at: visible.location)...lines.line(at: visible.upperBound) {
+      let start = lines.start(ofLine: line)!
+      guard start >= visible.location else { continue }  // Only the rest of a long line is visible.
+      var top: CGFloat
+      if start < textStorage.length {
+        let glyph = layoutManager.glyphIndexForCharacter(at: start)
+        top = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY
+        // An emoji makes its row higher. The number goes on the same baseline as the text. Line
+        // breaks and tabs aren't drawn, and don't say where that is.
+        if !layoutManager.notShownAttribute(forGlyphAt: glyph) {
+          top += layoutManager.location(forGlyphAt: glyph).y
+          top -= layoutManager.defaultBaselineOffset(for: Self.textFont)
+        }
+      } else {
+        guard layoutManager.extraLineFragmentTextContainer != nil else { continue }
+        top = layoutManager.extraLineFragmentRect.minY
+      }
+      let number = String(line) as NSString
+      let right = origin.x - Self.digitWidth
+      number.draw(
+        at: NSPoint(x: right - number.size(withAttributes: attributes).width, y: top + origin.y),
+        withAttributes: attributes)
+    }
   }
 
   /// Return adds the line break that the file uses, taken from its first line. With Option or
