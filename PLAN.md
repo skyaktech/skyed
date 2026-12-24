@@ -230,7 +230,7 @@ Before you start, your Mac needs macOS 27 and Xcode 27. Check with `sw_vers` and
   *Done when:* flows 1 and 7 pass.
 - [x] **4.2 The `skyed` command.** Includes `file:line` and names that don't exist yet.
   *Done when:* flow 2 passes, and ten calls in a row leave one Dock icon.
-- [ ] **4.3 No surprises.**
+- [x] **4.3 No surprises.**
   *Done when:* flows 3, 4 and 5 pass.
 
 **Use it for all your quick edits for a week.** Fix what annoys you before adding features.

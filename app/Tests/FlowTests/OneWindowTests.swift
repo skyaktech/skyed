@@ -183,21 +183,6 @@ import Testing
     #expect(try Data(contentsOf: other) == Data("other".utf8))
   }
 
-  /// Step 4.3 asks what to do. Until then, neither text may get lost.
-  @Test func doesNotOverwriteWhatAnotherAppSaved() throws {
-    let file = try skyed.file("notes.txt", Data("text".utf8))
-    let seen = try skyed.open(
-      [file],
-      [
-        .see(.window), .type("a"), .write("theirs", path: file.path), .press("cmd+s"),
-        .see(.alert), .click("OK"), .see(.window),
-      ])
-    #expect(seen[1].alert?.contains("Another app changed this file.") == true)
-    #expect(seen[2].text == "atext")
-    #expect(seen[2].isEdited)
-    #expect(try Data(contentsOf: file) == Data("theirs".utf8))
-  }
-
   // MARK: Opening
 
   @Test func opensFromTheDialog() throws {
@@ -244,7 +229,7 @@ import Testing
 
   @Test func refusesBinaryFiles() throws {
     let file = try skyed.file("binary.txt", Data([0, 1, 2, 3]))
-    let seen = try skyed.open([file], [.see(.alert), .click("OK"), .see(.noWindow)])
+    let seen = try skyed.open([file], [.see(.alert), .click("OK"), .quit])
     #expect(seen[0].alert?.contains("binary.txt") == true)
     #expect(seen[0].alert?.contains("This is a binary file.") == true)
   }

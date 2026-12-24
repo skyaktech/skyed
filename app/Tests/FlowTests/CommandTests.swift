@@ -3,10 +3,10 @@ import Foundation
 import Testing
 
 /// These run the real `skyed`, which brings the app to the front for a moment. They run one at a time,
-/// because their copies of Skyed have the same ID.
+/// because only one copy of Skyed can be in front.
 @Suite(.serialized) final class CommandTests {
   private let skyed: Skyed
-  init() throws { skyed = try Skyed(bundleID: "tech.skyak.skyed.tests.command") }
+  init() throws { skyed = try Skyed() }
   deinit { skyed.delete() }
 
   private let done = Skyed.Finished()
@@ -112,7 +112,7 @@ import Testing
     let file = skyed.folder.appending(path: "new.txt")
     let seen = try skyed.run([
       .seeFile("new.txt"), .type("ours"), .write("theirs", path: file.path), .press("cmd+s"),
-      .see(.alert), .click("OK"), .see(.window),
+      .see(.alert), .click("Cancel"), .see(.window),
     ]) {
       try #expect(skyed.command("new.txt") == done)
     }
@@ -143,12 +143,14 @@ import Testing
   @Test func startsSkyedWithoutAFile() throws {
     let link = skyed.folder.appending(path: "link")
     try FileManager.default.createSymbolicLink(at: link, withDestinationURL: skyed.command)
-    let seen = try skyed.run([.see(.dialog), .cancel, .see(.noWindow)]) {
+    let called = skyed.folder.appending(path: "called")
+    // If the second call opened another dialog, that one would still be there after cancelling.
+    _ = try skyed.run([.see(.dialog), .wait(path: called.path), .cancel, .quit]) {
       try #expect(skyed.command(through: link) == done, "Also works through a link")
       try #expect(skyed.command() == done)
       try #expect(skyed.processes().count == 1)
+      try Data().write(to: called)
     }
-    #expect(seen.count == 2, "The second call didn't open another dialog")
   }
 
   @Test func mistakesAreShownInTheTerminal() throws {

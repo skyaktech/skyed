@@ -23,6 +23,20 @@ import FileRequest
     return true
   }
 
+  /// AppKit counts minimized windows as open, but not the Open dialog.
+  func applicationShouldTerminateAfterLastWindowClosed(_: NSApplication) -> Bool {
+    openPanel == nil
+  }
+
+  func applicationShouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
+    guard Editor.hasUnsavedChanges() else { return .terminateNow }
+    // If it was told to quit from outside, the question could be behind another app. Plain
+    // `activate()` does nothing then.
+    if !app.isActive { app.activate(ignoringOtherApps: true) }
+    Editor.askToCloseAll { app.reply(toApplicationShouldTerminate: $0) }
+    return .terminateLater
+  }
+
   private var openPanel: NSOpenPanel?
 
   @objc func openFile(_: Any?) {
