@@ -7,6 +7,8 @@ let package = Package(
   products: [.library(name: "SkyedCore", targets: ["SkyedCore"])],
   targets: [
     .target(name: "SkyedCore"),
-    .testTarget(name: "SkyedCoreTests", dependencies: ["SkyedCore"]),
+    // Saves over and over until the tests kill it.
+    .executableTarget(name: "SaveFixture", dependencies: ["SkyedCore"]),
+    .testTarget(name: "SkyedCoreTests", dependencies: ["SkyedCore", "SaveFixture"]),
   ]
 )
