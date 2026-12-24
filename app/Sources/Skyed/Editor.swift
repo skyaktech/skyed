@@ -15,17 +15,23 @@ import SkyedCore
   /// Once it is, undoing every edit no longer gives the text that is on disk.
   private var wasSaved = false
 
-  static func open(_ url: URL) throws {
+  /// If the file can be new, it doesn't have to exist. Saving creates it.
+  static func open(_ url: URL, atLine line: Int? = nil, canBeNew: Bool = false) throws {
     // Two windows with the same file would overwrite each other's changes.
-    if let editor = editor(of: url) { return editor.window.makeKeyAndOrderFront(nil) }
-    let editor = Editor(try TextFile(contentsOf: url), at: url)
-    all.append(editor)
-    editor.window.makeKeyAndOrderFront(nil)
+    var editor = editor(of: url)
+    if editor == nil {
+      let isNew = try canBeNew && FileVersion(of: url) == .missing
+      let new = Editor(try isNew ? TextFile(Data()) : TextFile(contentsOf: url), at: url)
+      all.append(new)
+      editor = new
+    }
+    editor?.window.makeKeyAndOrderFront(nil)
+    if let line { editor?.textView.go(toLine: line) }
   }
 
   private static func editor(of url: URL) -> Editor? {
-    let file = url.resolvingSymlinksInPath()
-    return all.first { $0.url.resolvingSymlinksInPath() == file }
+    guard let path = try? TextFile.path(of: url) else { return nil }
+    return all.first { (try? TextFile.path(of: $0.url)) == path }
   }
 
   private init(_ file: TextFile, at url: URL) {
@@ -80,9 +86,11 @@ import SkyedCore
   // MARK: Saving
 
   @objc func saveFile(_: Any?) {
-    // A file that wasn't edited isn't written at all.
-    if window.isDocumentEdited { save(to: url, replacing: version) }
+    if canSave { save(to: url, replacing: version) }
   }
+
+  /// A file that wasn't edited isn't written at all, unless it doesn't exist yet.
+  private var canSave: Bool { window.isDocumentEdited || version == .missing }
 
   @objc func saveFileAs(_: Any?) {
     let panel = NSSavePanel()
@@ -136,7 +144,7 @@ extension Editor: NSTextViewDelegate, NSWindowDelegate, NSMenuItemValidation {
 
   func validateMenuItem(_ item: NSMenuItem) -> Bool {
     switch item.action {
-    case #selector(saveFile): window.isDocumentEdited
+    case #selector(saveFile): canSave
     case #selector(saveFileAs): encoding != nil
     default: true
     }

@@ -180,6 +180,32 @@ final class SavingTests: XCTestCase {
     XCTAssertEqual(try names(in: other), ["link"])
   }
 
+  func testFindsTheSameFileThroughSymlinks() throws {
+    let files = FileManager.default
+    let sub = folder.appending(path: "real/sub")
+    try files.createDirectory(at: sub, withIntermediateDirectories: true)
+    try files.createSymbolicLink(at: folder.appending(path: "link"), withDestinationURL: sub)
+    try files.createSymbolicLink(
+      atPath: folder.appending(path: "dangling").path, withDestinationPath: "new.txt")
+    func path(_ name: String) throws -> String {
+      try TextFile.path(of: URL(filePath: "\(folder.path)/\(name)"))
+    }
+    for missing in [true, false] {
+      XCTAssertEqual(try path("link/a.txt"), try path("real/sub/a.txt"))
+      XCTAssertEqual(try path("link/../b.txt"), try path("real/b.txt"))
+      XCTAssertNotEqual(try path("link/../b.txt"), try path("b.txt"))
+      XCTAssertEqual(try path("dangling"), try path("new.txt"))
+      guard missing else { break }
+      for name in ["real/sub/a.txt", "real/b.txt", "b.txt", "new.txt"] {
+        try Data().write(to: folder.appending(path: name))
+      }
+    }
+    XCTAssertEqual(try TextFile.path(of: URL(filePath: "/skyed-missing")), "/skyed-missing")
+    XCTAssertThrowsError(try path("missing/a.txt")) {
+      XCTAssertEqual($0 as? SaveError, .missingFolder)
+    }
+  }
+
   func testSymlinkToAMissingFileCreatesThatFile() throws {
     let other = folder.appending(path: "other")
     try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)

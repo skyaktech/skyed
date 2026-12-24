@@ -72,12 +72,18 @@ extension TextFile {
     try save(text, as: encoding, to: url, replacing: version, beforeSwap: {})
   }
 
+  /// The file that saving to `url` writes, after following links. It may not exist yet. Two URLs with
+  /// the same result are the same file.
+  public static func path(of url: URL) throws(SaveError) -> String {
+    try resolve(url.path(percentEncoded: false))
+  }
+
   /// `beforeSwap` lets the tests change the file at the worst moment.
   static func save(
     _ text: String, as encoding: TextEncoding, to url: URL, replacing version: FileVersion,
     beforeSwap: () -> Void
   ) throws(SaveError) -> FileVersion {
-    let path = try resolve(url.path(percentEncoded: false))
+    let path = try path(of: url)
     // Swapping would work on a read-only file too, so this asks for permission to write.
     let old = open(path, O_RDWR | O_CLOEXEC)
     let exists = old != -1
@@ -129,11 +135,14 @@ private func resolve(_ path: String) throws(SaveError) -> String {
     return String(cString: real)
   }
   guard errno == ENOENT else { throw SaveError(errno) }
+  let folder = (path as NSString).deletingLastPathComponent
   // Either there is no file yet, or this links to a file that doesn't exist yet.
   guard let target = try? FileManager.default.destinationOfSymbolicLink(atPath: path) else {
-    return path
+    guard let real = realpath(folder, nil) else { throw SaveError(errno) }
+    defer { free(real) }
+    let name = (path as NSString).lastPathComponent
+    return (String(cString: real) as NSString).appendingPathComponent(name)
   }
-  let folder = (path as NSString).deletingLastPathComponent
   return try resolve(target.hasPrefix("/") ? target : "\(folder)/\(target)")
 }
 

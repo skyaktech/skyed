@@ -1,4 +1,4 @@
-.PHONY: app bench check format-check lint test test-app test-bench test-core test-repository testdata
+.PHONY: app bench check format-check lint test test-app test-bench test-cli test-core test-repository testdata
 
 # Where `make testdata` puts the sample files.
 TESTDATA = testdata
@@ -8,12 +8,12 @@ check: format-check lint test
 
 format-check:
 	./scripts/check-format.sh
-	swift format lint --strict --recursive app bench core
+	swift format lint --strict --recursive app bench cli core
 
 lint:
 	for file in app/*.sh scripts/*.sh tests/*.sh; do bash -n "$$file" || exit 1; done
 
-test: test-repository test-core test-bench test-app
+test: test-repository test-core test-cli test-bench test-app
 
 test-repository:
 	./tests/repository_test.sh
@@ -24,6 +24,9 @@ test-repository:
 test-core: testdata
 	swift test --package-path core --enable-code-coverage --parallel
 	./scripts/check-coverage.py "$$(swift test --package-path core --show-codecov-path)"
+
+test-cli:
+	swift test --package-path cli
 
 # Every run makes identical files, about 260 MB in total.
 testdata:
