@@ -28,11 +28,20 @@ Open a newly downloaded app once by hand first, because macOS holds it back unti
 
 With `--first-text`, bench sets `SKYED_BENCH_FIRST_TEXT` to a file path. When the first text is on screen, the app writes `clock_gettime_nsec_np(CLOCK_UPTIME_RAW)` to that file as a decimal number. Without the variable, the app does nothing. For `--then`, it writes the file again each time the text of a newly opened file is on screen.
 
+Skyed leaves this and the key presses to its test driver, so that none of it is in the app itself. `--driver` loads it:
+
+```sh
+make app
+swift build --package-path app -c release --product Driver
+make bench APP=app/.build/Skyed.app FILE=testdata/rust-1mb.rs \
+  ARGS="--first-text --keys --driver $PWD/app/.build/release/libDriver.dylib"
+```
+
 ## Reporting key presses
 
 With `--keys`, bench also sets `SKYED_BENCH_KEYS` to a file path. The app types into itself, because sending keys from outside needs the Accessibility permission:
 
-1. Once the first text is on screen, put the cursor at the start of the line in the middle of the file.
+1. Once the first text is on screen, delete the last 100 characters, so that a 1 MB file stays below the limit for highlighting. Then put the cursor at the start of the line in the middle of the file.
 2. From a background thread, post 100 key presses, 100 ms apart, that repeat `{"key": [1, "x`. In JSON this breaks the syntax, which is the slow case. A busy main thread must not delay the posting, or the wait would go unnoticed.
 3. Then write one line per key press: when it was posted and when it was on screen, on the clock above, with a space in between.
 

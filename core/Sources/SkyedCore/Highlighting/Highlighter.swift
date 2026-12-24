@@ -27,7 +27,7 @@ public actor Highlighter {
     }
   }
 
-  private let executor = LargeStackExecutor()
+  private let executor: LargeStackExecutor
   public nonisolated var unownedExecutor: UnownedSerialExecutor {
     executor.asUnownedSerialExecutor()
   }
@@ -41,6 +41,8 @@ public actor Highlighter {
   /// Nil if the text is above the limit. Parsing starts when tokens are first asked for.
   public init?(_ text: String, type: FileType) {
     guard text.utf16.count <= Self.limit, text.utf8.count <= Self.limit else { return nil }
+    // Not before the check, or its thread would never stop.
+    executor = LargeStackExecutor()
     self.text = Array(text.utf16)
     self.type = type
   }

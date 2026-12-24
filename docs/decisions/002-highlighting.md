@@ -54,6 +54,27 @@ Tree-sitter calls itself for every level of nesting. On Swift's shared threads, 
 - While code is broken, colors can differ from those after opening the file again, and new colors can take long, as in TypeScript above.
 - A script in HTML and a code block in Markdown are parsed again every time. That is quick unless they are huge: 0.1 s for 1 MB of script.
 
+## On screen, step 5.1
+
+The colors are TextKit's temporary attributes. They belong to the layout, so they are never saved, copied or undone, and changing them doesn't move any text. Only the visible text gets them, and as much again before and after it.
+
+TextKit leaves new text without a color, even in the middle of a colored word. So a typed character first gets the color of the one before it, and the parser corrects that a moment later. Without this, every key in a comment or string flickers.
+
+Key presses in files just under 1 MB, in an optimized build on the M4 Max with a 120 Hz screen. Each is the median of 3 launches with 100 key presses, or 1 launch for JavaScript and HTML. The limit is 33 ms.
+
+| | Rust | TypeScript | JSON | Markdown | JavaScript | HTML |
+|---|---|---|---|---|---|---|
+| Median | 21 ms | 21 ms | 22 ms | 22 ms | 22 ms | 22 ms |
+| 95th percentile | 25 ms | 25 ms | 26 ms | 26 ms | 25 ms | 26 ms |
+
+Rust without highlighting takes the same 21 and 25 ms. In the prototype, with Neon, it was 28 and 43 ms.
+
+With `rust-100kb.rs`, medians of 4 launches: 271 ms until the text is visible, 53 MB, 0.05% idle CPU, and 86 ms to open another file. The app is 4.2 MB.
+
+- A file shows its text first and gets its colors a moment later. So does a place far away that is jumped to.
+- While someone types faster than the parser works, as in broken TypeScript, the old colors stay until there is a pause.
+- A text that grew past 1 MB gets its colors back when an undo or a save finds it below the limit again.
+
 ## What it doesn't do
 
 - A Markdown paragraph of over 10,000 characters stays plain. Some took 5 seconds at 38,000.

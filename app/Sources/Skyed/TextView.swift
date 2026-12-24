@@ -6,10 +6,10 @@ final class TextView: NSTextView {
   private var lineBreak = "\n"
 
   /// With TextKit 1: see docs/decisions/001-stack.md.
-  static func make() -> TextView {
+  static func make() -> (TextView, LayoutManager) {
     let unlimited = CGFloat.greatestFiniteMagnitude
     let storage = NSTextStorage()
-    let layoutManager = NSLayoutManager()
+    let layoutManager = LayoutManager()
     // Only lays out what is on screen.
     layoutManager.allowsNonContiguousLayout = true
     layoutManager.backgroundLayoutEnabled = false
@@ -40,7 +40,7 @@ final class TextView: NSTextView {
     view.inlinePredictionType = .no
     view.mathExpressionCompletionType = .no
     view.writingToolsBehavior = .none
-    return view
+    return (view, layoutManager)
   }
 
   func load(_ text: String) {

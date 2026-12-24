@@ -40,8 +40,8 @@ test-bench:
 app:
 	./app/build.sh
 
-# Each test launches its own copy of the real app, in the background.
-test-app:
+# Each test launches its own copy of the real app, in the background. Some open sample files.
+test-app: testdata
 	swift test --package-path app --only-use-versions-from-resolved-file
 
 # make bench APP="/Applications/CotEditor.app" FILE=some.rs ARGS="--json report.json"
