@@ -115,7 +115,7 @@ Coverage shows which code ran, not whether a test would catch a bug. Step 6.3 ch
 9. Switching between two tabs keeps each one's cursor and undo history.
 10. A `.ts` file opens as TypeScript, although macOS treats `.ts` as a video format.
 
-**CI:** GitHub Actions on the `xcode-27` runner, which has macOS 27, Apple silicon, Xcode 27 and Rust. Its timings are noisy, so CI fails only on big jumps in speed or memory. The real numbers come from your Mac.
+**CI:** GitHub Actions on your own Mac, as a self-hosted runner (`self-hosted`, `macOS`, `ARM64`). It needs macOS 27 and Xcode 27, and it has to be on and online for checks to run. Its timings are noisy while you use the Mac, so CI fails only on big jumps in speed or memory. The real numbers come from running `make bench` by hand on a quiet Mac.
 
 ## How we work
 
