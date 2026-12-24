@@ -122,6 +122,9 @@ public enum Step: Codable, Sendable {
   case compose(String)
   /// Waits until the frontmost window has this title, then notes everything it shows.
   case seeFile(String)
+  /// Waits until the Save dialog suggests this file, then notes everything Skyed shows. On a busy Mac
+  /// it starts with the Documents folder, and only then goes to the right one.
+  case seeSuggestion(path: String)
   /// Picks this file in the Open or Save dialog that is showing.
   case choose(path: String)
   /// Closes the Open or Save dialog that is showing.
@@ -213,6 +216,10 @@ private func run(_ step: Step) throws -> Seen? {
   case .seeFile(let title):
     return try waitFor("the window \(title)") {
       look(for: .window).flatMap { $0.title == title ? $0 : nil }
+    }
+  case .seeSuggestion(let path):
+    return try waitFor("the dialog to suggest \(path)") {
+      look(for: .dialog).flatMap { $0.suggestedFile?.hasSuffix(path) == true ? $0 : nil }
     }
   case .front(let title):
     try waitFor("the window \(title)") {
