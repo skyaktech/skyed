@@ -2,7 +2,7 @@ import BenchCore
 import Foundation
 
 let usage = """
-  usage: bench run <app> [--file <file>] [--first-text [--keys] [--then <file>]] [--runs 20] [--settle 5] [--idle 5] [--json <report>]
+  usage: bench run <app> [--file <file>] [--first-text [--driver <library>] [--keys] [--then <file>]] [--runs 20] [--settle 5] [--idle 5] [--json <report>]
          bench compare <report> <report>
   """
 
@@ -28,6 +28,7 @@ func run(_ arguments: ArraySlice<String>) throws {
     guard let value = arguments.popFirst() else { fail(usage, code: 2) }
     switch (name, Double(value)) {
     case ("--file", _): options.file = URL(filePath: value)
+    case ("--driver", _): options.driver = URL(filePath: value)
     case ("--then", _): options.then = URL(filePath: value)
     case ("--json", _): json = URL(filePath: value)
     case ("--runs", let number?) where number >= 1: options.runs = Int(number)

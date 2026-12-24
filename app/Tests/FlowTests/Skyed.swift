@@ -98,7 +98,7 @@ struct Skyed {
     if case .quit = steps.last { #expect(output.hasQuit, "Skyed has to quit, and not crash") }
     let looks = steps.count {
       switch $0 {
-      case .see, .seeFile: true
+      case .see, .seeFile, .watch: true
       default: false
       }
     }

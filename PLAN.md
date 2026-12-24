@@ -237,7 +237,7 @@ Before you start, your Mac needs macOS 27 and Xcode 27. Check with `sw_vers` and
 
 ### Milestone 5: version 1 features
 
-- [ ] **5.1 Highlighting on screen.**
+- [x] **5.1 Highlighting on screen.**
   *Done when:* flows 6 and 10 pass, and typing in a 1 MB file stays within the limit with no flicker.
 - [ ] **5.2 Line numbers and go to line.**
   *Done when:* numbers stay right when long lines wrap, and in a file with 8 million lines.

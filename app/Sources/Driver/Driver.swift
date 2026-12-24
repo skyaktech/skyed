@@ -7,6 +7,11 @@ import Synchronization
 @_cdecl("skyed_start_driver")
 public func start() {
   let environment = ProcessInfo.processInfo.environment
+  if let path = environment["SKYED_BENCH_FIRST_TEXT"] {
+    return MainActor.assumeIsolated {
+      Bench.start(firstText: path, keys: environment["SKYED_BENCH_KEYS"])
+    }
+  }
   guard let steps = environment["SKYED_DRIVER_STEPS"], let seen = environment["SKYED_DRIVER_SEEN"]
   else { return }
   // Cutting and pasting must leave the clipboard of whoever runs the tests alone.
@@ -124,6 +129,10 @@ public enum Step: Codable, Sendable {
   case delete(path: String)
   /// Waits until the test has made this file.
   case wait(path: String)
+  /// Waits until the first place with this text has this color, or none.
+  case seeColor(of: String, String?)
+  /// Types while it watches the colors of every frame, then notes everything Skyed shows.
+  case watch(typing: String)
   /// Waits until Skyed has quit by itself. Only as the last step.
   case quit
 
@@ -147,6 +156,10 @@ public struct Seen: Codable, Equatable, Sendable {
   public var defaultButton: String?
   /// The folder and name that the Save dialog suggests.
   public var suggestedFile: String?
+  /// Characters that had a wrong color for a moment while the driver was watching.
+  public var flickers: [String] = []
+  /// For each key that was watched, how long Skyed took to draw it.
+  public var keyMilliseconds: [Double] = []
 }
 
 public struct Output: Codable, Sendable {
@@ -219,6 +232,14 @@ private func run(_ step: Step) throws -> Seen? {
     try FileManager.default.removeItem(atPath: path)
   case .wait(let path):
     try waitFor(path) { FileManager.default.fileExists(atPath: path) ? true : nil }
+  case .seeColor(let text, let color):
+    try waitFor("“\(text)” in \(color ?? "no color")") { textView()?.has(color, on: text) }
+  case .watch(let text):
+    let keys = try text.map(watch)
+    var seen = try waitFor("window") { look(for: .window) }
+    seen.flickers = keys.flatMap(\.flickers)
+    seen.keyMilliseconds = keys.map(\.milliseconds)
+    return seen
   case .quit:
     // Quitting ends this thread too.
     try waitFor("Skyed to quit") { nil as Bool? }
@@ -312,7 +333,7 @@ private func key(_ name: String) -> (String, UInt16) {
   }
 }
 
-private func press(_ characters: String, code: UInt16, _ modifiers: NSEvent.ModifierFlags) throws {
+func press(_ characters: String, code: UInt16, _ modifiers: NSEvent.ModifierFlags) throws {
   try onMain {
     for type in [NSEvent.EventType.keyDown, .keyUp] {
       let event = NSEvent.keyEvent(
@@ -375,7 +396,7 @@ private func press(_ characters: String, code: UInt16, _ modifiers: NSEvent.Modi
     seen.subtitle = window.subtitle
     seen.isEdited = window.isDocumentEdited
     seen.canUndo = window.undoManager?.canUndo ?? false
-    if let textView = window.contentView?.all.lazy.compactMap({ $0 as? NSTextView }).first {
+    if let textView = window.textView {
       seen.text = textView.string
       seen.cursor = textView.selectedRange().location
       let cursor = textView.firstRect(
@@ -387,13 +408,17 @@ private func press(_ characters: String, code: UInt16, _ modifiers: NSEvent.Modi
   return seen
 }
 
+extension NSWindow {
+  var textView: NSTextView? { contentView?.all.lazy.compactMap { $0 as? NSTextView }.first }
+}
+
 extension NSView {
   fileprivate var all: [NSView] { [self] + subviews.flatMap(\.all) }
 }
 
 // MARK: Threads
 
-private func onMain<T: Sendable>(_ body: @escaping @MainActor () throws -> T) throws -> T {
+func onMain<T: Sendable>(_ body: @escaping @MainActor () throws -> T) throws -> T {
   nonisolated(unsafe) var result: Result<T, Error>?
   let done = DispatchSemaphore(value: 0)
   DispatchQueue.main.async {

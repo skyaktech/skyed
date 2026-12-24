@@ -12,6 +12,8 @@ public struct Options {
   public var firstText = false
   /// Opened while the app is running, after everything else is measured. Needs `firstText`.
   public var then: URL?
+  /// A library to load into the app that reports the first text and the key presses for it.
+  public var driver: URL?
   /// The app types into the file and reports every key press, before `settle` starts. Needs
   /// `firstText`.
   public var keys = false
@@ -49,7 +51,7 @@ public func measureApp(_ options: Options, progress: (String) -> Void = { _ in }
   guard let bundle = Bundle(url: options.app), bundle.executableURL != nil,
     options.app.pathExtension == "app"
   else { throw BenchError("\(options.app.path) is not an app") }
-  for file in [options.file, options.then].compactMap({ $0 })
+  for file in [options.file, options.then, options.driver].compactMap({ $0 })
   where !FileManager.default.fileExists(atPath: file.path) {
     throw BenchError("\(file.path) doesn't exist")
   }
@@ -89,6 +91,9 @@ private func launch(_ options: Options, _ progress: (String) -> Void) throws -> 
   let configuration = NSWorkspace.OpenConfiguration()
   if options.firstText { configuration.environment = ["SKYED_BENCH_FIRST_TEXT": textFile.path] }
   if options.keys { configuration.environment["SKYED_BENCH_KEYS"] = keysFile.path }
+  if let driver = options.driver {
+    configuration.environment["DYLD_INSERT_LIBRARIES"] = driver.path
+  }
   configuration.addsToRecentItems = false
 
   let launched = Launched(app: options.app)

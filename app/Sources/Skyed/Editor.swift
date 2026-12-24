@@ -7,7 +7,8 @@ import SkyedCore
   private(set) static var all: [Editor] = []
 
   private let window: NSWindow
-  private let textView = TextView.make()
+  private let textView: TextView
+  private let highlighting: Highlighting
   private var url: URL
   private var version: FileVersion
   /// Nil if the file is read-only, because saving could damage it.
@@ -48,12 +49,15 @@ import SkyedCore
     case .editable(let encoding): self.encoding = encoding
     case .readOnly(let text): (encoding, warning) = (nil, text)
     }
+    let scrollView = NSScrollView()
+    let layoutManager: LayoutManager
+    (textView, layoutManager) = TextView.make()
+    highlighting = Highlighting(textView, layoutManager, in: scrollView.contentView)
     super.init()
 
     textView.load(file.text)
     textView.isEditable = encoding != nil
     textView.delegate = self
-    let scrollView = NSScrollView()
     scrollView.hasVerticalScroller = true
     scrollView.documentView = textView
 
@@ -76,6 +80,11 @@ import SkyedCore
   private func showName() {
     window.title = url.lastPathComponent
     window.representedURL = url
+    updateHighlighting()
+  }
+
+  private func updateHighlighting() {
+    highlighting.use(FileType(fileExtension: url.pathExtension))
   }
 
   private func show(_ text: String, title: String) {
@@ -217,6 +226,7 @@ import SkyedCore
   }
 
   @objc private func didUndo(_: Notification) {
+    updateHighlighting()  // The text can be below the limit again.
     if !wasSaved, window.undoManager?.canUndo == false { window.isDocumentEdited = false }
   }
 }
