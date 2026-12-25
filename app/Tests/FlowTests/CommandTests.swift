@@ -10,6 +10,8 @@ import Testing
   deinit { skyed.delete() }
 
   private let done = Skyed.Finished()
+  /// Skyed waits for this file before it quits, so that a test can count its processes first.
+  private var counted: URL { skyed.folder.appending(path: "counted") }
 
   // MARK: Flow 2
 
@@ -18,7 +20,7 @@ import Testing
     _ = try skyed.file("second.txt", Data("two".utf8))
     let seen = try skyed.run([
       .seeFile("first.txt"), .type("a"), .see(.window), .seeFile("second.txt"), .press("cmd+w"),
-      .seeFile("first.txt"), .press("cmd+s"), .see(.window),
+      .seeFile("first.txt"), .press("cmd+s"), .see(.window), .wait(path: counted.path),
     ]) {
       try #expect(skyed.command("first.txt") == done)
       let running = try skyed.processes()
@@ -26,6 +28,7 @@ import Testing
       try skyed.wait(until: 2)
       try #expect(skyed.command("second.txt") == done)
       try #expect(skyed.processes() == running)
+      try Data().write(to: counted)
     }
     #expect(seen.map(\.tabs.count) == [0, 0, 2, 0, 0])
     #expect(seen[2].text == "two")
@@ -36,9 +39,10 @@ import Testing
   @Test func tenCallsInARowLeaveOneDockIcon() throws {
     let names = (1...10).map { "\($0).txt" }
     for name in names { _ = try skyed.file(name, Data(name.utf8)) }
-    let seen = try skyed.run([.seeFile("10.txt")]) {
+    let seen = try skyed.run([.seeFile("10.txt"), .wait(path: counted.path)]) {
       for name in names { try #expect(skyed.command(name) == done) }
       try #expect(skyed.processes().count == 1)
+      try Data().write(to: counted)
     }
     #expect(seen[0].windows == 1)
     #expect(seen[0].tabs == names)
