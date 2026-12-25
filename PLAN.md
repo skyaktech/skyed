@@ -117,6 +117,8 @@ Coverage shows which code ran, not whether a test would catch a bug. Step 6.3 ch
 
 **CI:** GitHub Actions on the `xcode-27` runner, which has macOS 27, Apple silicon, Xcode 27 and Rust. Its timings are noisy, so CI fails only on big jumps in speed or memory. The real numbers come from your Mac.
 
+CI is paused until version 1 is out, because it takes over 10 minutes and `make check` runs the same tests on your Mac. To run it anyway: `gh workflow run ci.yml --ref <branch>`. To turn it back on, restore the `pull_request` and `push` (to `main`) triggers in `ci.yml`, then make `check` a required status check again in the "Protect main" rule.
+
 ## How we work
 
 One step is one Claude session and one small pull request. A new session knows only what's in the repository, so this file is the shared memory.
