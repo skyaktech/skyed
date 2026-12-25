@@ -1,4 +1,5 @@
 import AppKit
+import CutText
 import SkyedCore
 
 /// Colors the visible text. The parser runs on another thread, so typing never waits for it.
@@ -125,9 +126,18 @@ final class LayoutManager: NSLayoutManager {
   private(set) var lines = LineIndex("")
   /// How many edits there were. For `TextView.checkFonts`, as is the next one.
   private(set) var editCount = 0
+  /// Where the first one was. For `TextView.layOutLongLines`, which sets it to nil.
+  var firstEdit: Int?
   /// An edit has added a lot of text.
   var hasUncheckedFonts = false
   var didEdit: ((_ range: NSRange, _ changeInLength: Int) -> Void)?
+
+  /// Only while `Typesetter` looks for the end of a line. AppKit looks for it in this text.
+  var cutText: CutText?
+  override var textStorage: NSTextStorage? {
+    get { cutText ?? super.textStorage }
+    set { super.textStorage = newValue }
+  }
 
   override func processEditing(
     for storage: NSTextStorage, edited mask: NSTextStorageEditActions, range: NSRange,
@@ -142,12 +152,31 @@ final class LayoutManager: NSLayoutManager {
         lines.update(edited: Range(range)!, changeInLength: delta, in: text)
       }
       editCount += 1
+      firstEdit = min(firstEdit ?? range.location, range.location)
       if range.length > 1 << 20 { hasUncheckedFonts = true }
     }
+    editedLine = lines.line(at: range.location)
     super.processEditing(
       for: storage, edited: mask, range: range, changeInLength: delta,
       invalidatedRange: invalidatedRange)
+    editedLine = nil
     if mask.contains(.editedCharacters) { didEdit?(range, delta) }
+  }
+
+  /// Only during `processEditing`.
+  private var editedLine: Int?
+
+  /// AppKit calls this for the cursor after every edit. To lay out the row that has changed, it first
+  /// looks for the start of the line, which takes 10 ms in 10 MB. The typesetter doesn't need that.
+  override func ensureLayout(forBoundingRect bounds: NSRect, in container: NSTextContainer) {
+    if let editedLine, let typesetter = typesetter as? Typesetter {
+      let row = firstUnlaidCharacterIndex()
+      let line = lines.start(ofLine: editedLine)!..<(lines.start(ofLine: editedLine + 1) ?? length)
+      if row > line.lowerBound, row < line.upperBound {
+        _ = typesetter.layOut(row..<line.upperBound, for: self, rows: 1)
+      }
+    }
+    super.ensureLayout(forBoundingRect: bounds, in: container)
   }
 
   fileprivate var length: Int { textStorage?.length ?? 0 }
