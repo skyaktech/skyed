@@ -49,5 +49,10 @@
 	<string>Copyright (c) 2026 Skyak Tech. MIT License.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>LSEnvironment</key>
+	<dict>
+		<key>MallocLargeCache</key>
+		<string>0</string>
+	</dict>
 </dict>
 </plist>

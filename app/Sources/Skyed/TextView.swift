@@ -55,6 +55,7 @@ final class TextView: NSTextView {
   func load(_ text: String) {
     string = text
     updateLineNumbers()
+    checkFonts()
     setSelectedRange(NSRange(location: 0, length: 0))
     let bytes = text.utf8
     if let first = bytes.firstIndex(where: { $0 == 10 || $0 == 13 }) {
@@ -100,6 +101,47 @@ final class TextView: NSTextView {
   override func didChangeText() {
     super.didChangeText()
     updateLineNumbers()
+    checkFonts()
+  }
+
+  // MARK: Fonts
+
+  private var isCheckingFonts = false
+
+  /// AppKit looks for characters that the font doesn't have, up to the place that is shown or
+  /// selected. In 100 MB that takes a second, so scrolling far would get stuck. This does it
+  /// earlier, a few milliseconds at a time.
+  ///
+  /// AppKit only remembers where the unchecked text starts. An edit moves that back to the cursor,
+  /// and checking a part further down would then check everything in between, after every key. So
+  /// this waits until nobody types, and starts again. Text that is still checked takes no time.
+  /// It waits for scrolling too, because a part takes 40 ms if most of it needs another font.
+  private func checkFonts() {
+    let layoutManager = layoutManager as! LayoutManager
+    guard layoutManager.hasUncheckedFonts, !isCheckingFonts else { return }
+    isCheckingFonts = true
+    Task { [weak self] in
+      var start = 0
+      var editCount: Int?
+      var visible: NSRect?
+      while let self, let storage = textStorage, start < storage.length {
+        if editCount != layoutManager.editCount || visible != visibleRect {
+          (start, editCount, visible) = (0, layoutManager.editCount, visibleRect)
+          try? await Task.sleep(for: .milliseconds(300))
+          continue
+        }
+        let turn = ContinuousClock.now
+        while start < storage.length, ContinuousClock.now - turn < .milliseconds(5) {
+          // AppKit never checks less than this.
+          let end = min(start + (1 << 16), storage.length)
+          storage.ensureAttributesAreFixed(in: NSRange(start..<end))
+          start = end
+        }
+        try? await Task.sleep(for: .milliseconds(5))  // Keys and drawing go first.
+      }
+      layoutManager.hasUncheckedFonts = false
+      self?.isCheckingFonts = false
+    }
   }
 
   override func drawBackground(in rect: NSRect) {

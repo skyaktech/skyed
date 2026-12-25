@@ -45,10 +45,12 @@ struct Skyed {
       try PropertyListSerialization.propertyList(from: Data(contentsOf: info), format: nil)
       as! [String: Any]
     plist["CFBundleIdentifier"] = "tech.skyak.skyed.tests.\(number)"
-    plist["LSEnvironment"] = [
+    let environment = [
       "DYLD_INSERT_LIBRARIES": driver.path,
       "SKYED_DRIVER_STEPS": steps.path, "SKYED_DRIVER_SEEN": seen.path,
     ]
+    let own = plist["LSEnvironment"] as? [String: String] ?? [:]
+    plist["LSEnvironment"] = own.merging(environment) { $1 }
     try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
       .write(to: contents.appending(path: "Info.plist"))
   }
@@ -68,9 +70,9 @@ struct Skyed {
   }
 
   /// Opens the files with `open`, runs the steps and returns what each of them saw.
-  /// Returns when Skyed has quit.
-  func open(_ files: [URL], _ steps: [Step]) throws -> [Seen] {
-    try run(steps) {
+  /// Returns when Skyed has quit, which it has to do within this many seconds.
+  func open(_ files: [URL], _ steps: [Step], within limit: TimeInterval = 60) throws -> [Seen] {
+    try run(steps, within: limit) {
       let result = try Self.run(
         URL(filePath: "/usr/bin/open"), ["-g", "-n", "-a", app.path] + files.map(\.path),
         in: folder)
@@ -79,12 +81,14 @@ struct Skyed {
   }
 
   /// Runs the steps in the app that `launch` launches.
-  func run(_ steps: [Step], _ launch: () throws -> Void) throws -> [Seen] {
+  func run(
+    _ steps: [Step], within limit: TimeInterval = 60, _ launch: () throws -> Void
+  ) throws -> [Seen] {
     try? FileManager.default.removeItem(at: seen)
     try JSONEncoder().encode(steps).write(to: self.steps)
     try launch()
 
-    let end = Date(timeIntervalSinceNow: 60)
+    let end = Date(timeIntervalSinceNow: limit)
     while let process = try processes().first {
       while kill(process, 0) == 0, Date() < end { Thread.sleep(forTimeInterval: 0.05) }
       guard Date() < end else {
@@ -98,7 +102,9 @@ struct Skyed {
     if case .quit = steps.last { #expect(output.hasQuit, "Skyed has to quit, and not crash") }
     let looks = steps.count {
       switch $0 {
-      case .see, .seeFile, .seeSuggestion, .seeFind, .watch, .watchSearch, .seeTexts: true
+      case .see, .seeFile, .seeSuggestion, .seeFind, .watch, .watchSearch, .watchScroll,
+        .watchKeys, .watchSave, .settle, .seeTexts:
+        true
       default: false
       }
     }

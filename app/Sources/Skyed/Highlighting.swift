@@ -123,6 +123,10 @@ import SkyedCore
 /// method, and before the new text is drawn.
 final class LayoutManager: NSLayoutManager {
   private(set) var lines = LineIndex("")
+  /// How many edits there were. For `TextView.checkFonts`, as is the next one.
+  private(set) var editCount = 0
+  /// An edit has added a lot of text.
+  var hasUncheckedFonts = false
   var didEdit: ((_ range: NSRange, _ changeInLength: Int) -> Void)?
 
   override func processEditing(
@@ -137,6 +141,8 @@ final class LayoutManager: NSLayoutManager {
       } else {
         lines.update(edited: Range(range)!, changeInLength: delta, in: text)
       }
+      editCount += 1
+      if range.length > 1 << 20 { hasUncheckedFonts = true }
     }
     super.processEditing(
       for: storage, edited: mask, range: range, changeInLength: delta,

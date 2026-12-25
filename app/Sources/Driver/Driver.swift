@@ -169,6 +169,17 @@ public enum Step: Codable, Sendable {
   /// Types into the find bar. Until the search is done, it keeps checking how long the window takes
   /// to respond. Then notes everything Skyed shows.
   case watchSearch(typing: String)
+  /// Scrolls down this many points, or up, again and again. Then notes everything Skyed shows and how
+  /// long it took to draw the text at each place.
+  case watchScroll(Double, times: Int)
+  /// Presses these keys one after the other. Then notes everything Skyed shows and how long each took
+  /// until it was drawn.
+  case watchKeys([String])
+  /// Presses Cmd+S. Until the file is saved, it keeps checking how long the window takes to respond.
+  /// Then notes everything Skyed shows.
+  case watchSave
+  /// Waits 5 seconds, as bench does before it reads the memory. Then notes everything Skyed shows.
+  case settle
   /// Switches macOS to dark or light, but only for Skyed.
   case switchMacOS(dark: Bool)
   /// Waits until what Skyed has drawn is dark or light, then notes everything it shows, with the
@@ -212,10 +223,21 @@ public struct Seen: Codable, Equatable, Sendable {
   public var flickers: [String] = []
   /// For each key that was watched, how long Skyed took to draw it.
   public var keyMilliseconds: [Double] = []
-  /// How long the window took to respond, each time it was checked during a search.
-  public var searchMilliseconds: [Double] = []
+  /// How long the window took to respond, each time it was checked while it searched, scrolled or
+  /// saved, and for each key of `watchKeys`.
+  public var responseMilliseconds: [Double] = []
+  /// "Memory" in Activity Monitor.
+  public var memoryMB = 0.0
   /// All text in the window, and how well it can be read.
   public var texts: [ShownText] = []
+}
+
+extension Seen {
+  fileprivate func with(_ milliseconds: [Double]) -> Seen {
+    var seen = self
+    seen.responseMilliseconds = milliseconds
+    return seen
+  }
 }
 
 public struct Output: Codable, Sendable {
@@ -230,14 +252,7 @@ private func run(_ step: Step) throws -> Seen? {
   switch step {
   case .type(let text):
     for character in text { try press(String(character), code: 0, []) }
-  case .press(let keys):
-    var parts = keys.components(separatedBy: "+")
-    let (characters, code) = key(parts.removeLast())
-    let modifiers = parts.reduce(into: NSEvent.ModifierFlags()) {
-      $0.formUnion(["cmd": .command, "shift": .shift, "alt": .option, "ctrl": .control][$1]!)
-    }
-    try press(
-      modifiers.contains(.shift) ? characters.uppercased() : characters, code: code, modifiers)
+  case .press(let keys): try press(keys)
   case .see(let expected):
     return try waitFor("\(expected)") { look(for: expected) }
   case .seeFile(let title):
@@ -276,14 +291,15 @@ private func run(_ step: Step) throws -> Seen? {
       let window = NSApp.keyWindow!
       window.setContentSize(NSSize(width: width, height: window.contentLayoutRect.height))
     }
-  case .scroll(let distance):
-    try onMain {
-      let clipView = textView()!.enclosingScrollView!.contentView
-      var bounds = clipView.bounds
-      bounds.origin.y += distance
-      clipView.scroll(to: clipView.constrainBoundsRect(bounds).origin)
-      clipView.enclosingScrollView!.reflectScrolledClipView(clipView)
+  case .scroll(let distance): try onMain { scroll(distance) }
+  case .watchScroll(let distance, let times):
+    let milliseconds = try (0..<times).map { _ in
+      try timeUntilDrawn { try onMain { scroll(distance) } }
     }
+    return try waitFor("window") { look(for: .window) }.with(milliseconds)
+  case .watchKeys(let keys):
+    let milliseconds = try keys.map { key in try timeUntilDrawn { try press(key) } }
+    return try waitFor("window") { look(for: .window) }.with(milliseconds)
   case .compose(let text):
     try onMain {
       (NSApp.keyWindow?.firstResponder as? NSTextView)?.setMarkedText(
@@ -340,21 +356,20 @@ private func run(_ step: Step) throws -> Seen? {
       look(for: .window).flatMap { $0.findStatus == status ? $0 : nil }
     }
   case .watchSearch(let text):
-    var times: [Double] = []
-    func time<T>(_ body: () throws -> T) rethrows -> T {
-      let start = CACurrentMediaTime()
-      defer { times.append((CACurrentMediaTime() - start) * 1000) }
-      return try body()
+    return try watch(until: "the search is done") {
+      for character in text { try $0 { try press(String(character), code: 0, []) } }
+    } isDone: {
+      NSApp.keyWindow?.findStatus != "Searching…"
     }
-    for character in text { try time { try press(String(character), code: 0, []) } }
-    let end = Date(timeIntervalSinceNow: 40)
-    while try time({ try onMain { NSApp.keyWindow?.findStatus == "Searching…" } }) {
-      guard Date() < end else { throw DriverError(description: "the search takes too long") }
-      Thread.sleep(forTimeInterval: 0.005)
+  case .watchSave:
+    return try watch(until: "the file is saved") {
+      try $0 { try press("s", code: 0, .command) }
+    } isDone: {
+      NSApp.keyWindow?.isDocumentEdited == false
     }
-    var seen = try waitFor("window") { look(for: .window) }
-    seen.searchMilliseconds = times
-    return seen
+  case .settle:
+    Thread.sleep(forTimeInterval: 5)
+    return try waitFor("window") { look(for: .window) }
   case .switchMacOS(let dark): try onMain { try setMacOSAppearance(dark: dark) }
   case .seeTexts(let dark):
     var seen = try waitFor("a \(dark ? "dark" : "light") window") {
@@ -367,6 +382,59 @@ private func run(_ step: Step) throws -> Seen? {
     try waitFor("Skyed to quit") { nil as Bool? }
   }
   return nil
+}
+
+@MainActor private func scroll(_ distance: Double) {
+  let clipView = textView()!.enclosingScrollView!.contentView
+  var bounds = clipView.bounds
+  bounds.origin.y += distance
+  clipView.scroll(to: clipView.constrainBoundsRect(bounds).origin)
+  clipView.enclosingScrollView!.reflectScrolledClipView(clipView)
+}
+
+private func timeUntilDrawn(_ body: () throws -> Void) throws -> Double {
+  let start = CACurrentMediaTime()
+  try body()
+  try onMain {
+    NSApp.keyWindow!.displayIfNeeded()
+    CATransaction.flush()
+  }
+  return (CACurrentMediaTime() - start) * 1000
+}
+
+/// Starts something that takes long, and keeps checking how long the window takes to respond until
+/// it is done.
+private func watch(
+  until what: String, _ start: ((() throws -> Void) throws -> Void) throws -> Void,
+  isDone: @escaping @MainActor () -> Bool
+) throws -> Seen {
+  var times: [Double] = []
+  func time<T>(_ body: () throws -> T) rethrows -> T {
+    let start = CACurrentMediaTime()
+    defer { times.append((CACurrentMediaTime() - start) * 1000) }
+    return try body()
+  }
+  try start { try time($0) }
+  let end = Date(timeIntervalSinceNow: 40)
+  while try !time({ try onMain(isDone) }) {
+    guard Date() < end else { throw DriverError(description: "waited 40 s until \(what)") }
+    Thread.sleep(forTimeInterval: 0.005)
+  }
+  return try waitFor("window") { look(for: .window) }.with(times)
+}
+
+/// The same number that bench reads from outside.
+private func memoryMB() -> Double {
+  var info = task_vm_info_data_t()
+  var count = mach_msg_type_number_t(
+    MemoryLayout.size(ofValue: info) / MemoryLayout<natural_t>.size)
+  let result = withUnsafeMutablePointer(to: &info) {
+    $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+      task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+    }
+  }
+  precondition(result == KERN_SUCCESS)
+  return Double(info.phys_footprint) / 1_048_576
 }
 
 // MARK: Dialogs
@@ -457,6 +525,16 @@ private func key(_ name: String) -> (String, UInt16) {
   }
 }
 
+private func press(_ keys: String) throws {
+  var parts = keys.components(separatedBy: "+")
+  let (characters, code) = key(parts.removeLast())
+  let modifiers = parts.reduce(into: NSEvent.ModifierFlags()) {
+    $0.formUnion(["cmd": .command, "shift": .shift, "alt": .option, "ctrl": .control][$1]!)
+  }
+  try press(
+    modifiers.contains(.shift) ? characters.uppercased() : characters, code: code, modifiers)
+}
+
 func press(_ characters: String, code: UInt16, _ modifiers: NSEvent.ModifierFlags) throws {
   try onMain {
     for type in [NSEvent.EventType.keyDown, .keyUp] {
@@ -467,7 +545,9 @@ func press(_ characters: String, code: UInt16, _ modifiers: NSEvent.ModifierFlag
         charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)!
       // The front window goes first, then the menu. NSApplication only passes on keys for the menu
       // while Skyed is in the background.
-      if modifiers.contains(.command) || (modifiers.contains(.control) && code == 48) {
+      // Those with an arrow aren't in the menu.
+      let isInMenu = modifiers.contains(.command) && !(123...126).contains(code)
+      if isInMenu || (modifiers.contains(.control) && code == 48) {
         if type == .keyDown, NSApp.keyWindow?.performKeyEquivalent(with: event) == true { return }
         NSApp.postEvent(event, atStart: false)
       } else {
@@ -510,7 +590,7 @@ func press(_ characters: String, code: UInt16, _ modifiers: NSEvent.ModifierFlag
   case .noWindow: guard windows.isEmpty, alert == nil, dialog == nil else { return nil }
   }
 
-  var seen = Seen(windows: windows.count, alert: alert?.text)
+  var seen = Seen(windows: windows.count, alert: alert?.text, memoryMB: memoryMB())
   let defaultButton = alert?.buttons.first?.window?.defaultButtonCell
   seen.defaultButton = defaultButton?.title
   seen.defaultButtonIsEnabled = defaultButton?.isEnabled ?? false

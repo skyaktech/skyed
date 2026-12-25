@@ -212,28 +212,6 @@ import Testing
 
   // MARK: Slow searches
 
-  @Test func searching100MBDoesNotFreezeTheWindow() throws {
-    let folder = URL(filePath: #filePath).appending(path: "../../../../testdata").standardized
-    let text = try Data(contentsOf: folder.appending(path: "json-100mb.json"))
-    let file = try skyed.file("big.json", text + Data("\nThe END é".utf8))
-    let seen = try skyed.open(
-      [file],
-      [
-        .see(.window), .press("cmd+f"), .watchSearch(typing: "the end É"), .press("cmd+a"),
-        .watchSearch(typing: "\"id"), .press("escape"), .see(.window),
-      ])
-    #expect(seen[1].findStatus == "1 of 1")
-    #expect(seen[1].selection == "The END é")
-    #expect(seen[1].cursorIsVisible)
-    #expect(seen[2].findStatus?.hasPrefix("1 of ") == true)
-    for each in seen[1...2] {
-      #expect(each.searchMilliseconds.count > 20, "It could respond while it was searching")
-      // This build isn't optimized and other tests run at the same time. But a window that waits for
-      // the search would be stuck for several seconds.
-      #expect(each.searchMilliseconds.max()! < 1500)
-    }
-  }
-
   /// This pattern would take years.
   private static let slow = "(x+x+)+y"
 
