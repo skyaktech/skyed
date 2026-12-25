@@ -59,7 +59,9 @@ import Testing
     #expect(seen[6].memoryMB < Self.memoryLimitMB, "After scrolling, typing and saving")
     #expect(isSmooth(seen[2]), "\(seen[2].responseMilliseconds)")
     #expect(isSmooth(seen[3]), "\(seen[3].responseMilliseconds)")
-    #expect(seen[4].responseMilliseconds.max()! < 500, "\(seen[4].responseMilliseconds)")
+    // An edit at one end of the file and then at the other updates millions of line numbers. That
+    // takes 10 ms, but almost a second in this build on the Mac that CI uses.
+    #expect(seen[4].responseMilliseconds.max()! < 2000, "\(seen[4].responseMilliseconds)")
     #expect(seen[5].responseMilliseconds.max()! < 3000, "\(seen[5].responseMilliseconds)")
   }
 
