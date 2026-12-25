@@ -10,6 +10,8 @@ import Testing
   deinit { skyed.delete() }
 
   private let done = Skyed.Finished()
+  /// Skyed waits for this file before it quits, so that a test can count its processes first.
+  private var counted: URL { skyed.folder.appending(path: "counted") }
 
   // MARK: Flow 2
 
@@ -18,7 +20,7 @@ import Testing
     _ = try skyed.file("second.txt", Data("two".utf8))
     let seen = try skyed.run([
       .seeFile("first.txt"), .type("a"), .see(.window), .seeFile("second.txt"), .press("cmd+w"),
-      .seeFile("first.txt"), .press("cmd+s"), .see(.window),
+      .seeFile("first.txt"), .press("cmd+s"), .see(.window), .wait(path: counted.path),
     ]) {
       try #expect(skyed.command("first.txt") == done)
       let running = try skyed.processes()
@@ -26,8 +28,9 @@ import Testing
       try skyed.wait(until: 2)
       try #expect(skyed.command("second.txt") == done)
       try #expect(skyed.processes() == running)
+      try Data().write(to: counted)
     }
-    #expect(seen.map(\.windows) == [1, 1, 2, 1, 1])
+    #expect(seen.map(\.tabs.count) == [0, 0, 2, 0, 0])
     #expect(seen[2].text == "two")
     #expect(seen[3].text == "aone", "The running app still has the edit")
     try #expect(Data(contentsOf: first) == Data("aone".utf8))
@@ -36,12 +39,28 @@ import Testing
   @Test func tenCallsInARowLeaveOneDockIcon() throws {
     let names = (1...10).map { "\($0).txt" }
     for name in names { _ = try skyed.file(name, Data(name.utf8)) }
-    let seen = try skyed.run([.seeFile("10.txt")]) {
+    let seen = try skyed.run([.seeFile("10.txt"), .wait(path: counted.path)]) {
       for name in names { try #expect(skyed.command(name) == done) }
       try #expect(skyed.processes().count == 1)
+      try Data().write(to: counted)
     }
-    #expect(seen[0].windows == 10)
+    #expect(seen[0].windows == 1)
+    #expect(seen[0].tabs == names)
     #expect(seen[0].text == "10.txt")
+  }
+
+  /// None of its windows is visible then.
+  @Test func aHiddenSkyedAlsoOpensATab() throws {
+    for name in ["a.txt", "b.txt"] { _ = try skyed.file(name, Data("text".utf8)) }
+    let seen = try skyed.run([
+      .seeFile("a.txt"), .press("cmd+h"), .see(.noWindow), .seeFile("b.txt"),
+    ]) {
+      try #expect(skyed.command("a.txt") == done)
+      try skyed.wait(until: 2)
+      try #expect(skyed.command("b.txt") == done)
+    }
+    #expect(seen[2].windows == 1)
+    #expect(seen[2].tabs == ["a.txt", "b.txt"])
   }
 
   // MARK: Lines
@@ -75,6 +94,7 @@ import Testing
       try #expect(skyed.command("b.txt") == done)
     }
     #expect(seen[1].windows == 1)
+    #expect(seen[1].tabs == [])
     #expect(seen[1].cursor == 8, "Without a line, the cursor stays")
   }
 
@@ -135,7 +155,7 @@ import Testing
       try #expect(skyed.command("real/sub/a.txt", "link/a.txt") == done)  // One file.
       try #expect(skyed.command("last.txt", "dangling") == done)  // One file.
     }
-    #expect(seen[0].windows == 4)
+    #expect(seen[0].tabs.count == 4)
   }
 
   // MARK: The command itself

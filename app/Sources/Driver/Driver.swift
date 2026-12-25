@@ -76,11 +76,14 @@ extension NSApplication {
     return front?.attachedSheet ?? front
   }
   /// The one that Skyed last put in front goes first. `orderedWindows` can differ, because macOS
-  /// keeps the windows of a background app behind the one that has the focus.
+  /// keeps the windows of a background app behind the one that has the focus. Has only the tab that
+  /// shows, although AppKit calls the ones behind it visible too.
   fileprivate var visibleWindows: [NSWindow] {
-    let visible = orderedWindows.filter(\.isVisible)
-    let known = putInFront.reversed().filter(visible.contains)
-    return known + visible.filter { !known.contains($0) }
+    let visible = orderedWindows.filter { $0.isVisible && $0.shownTab === $0 }
+    var windows: [NSWindow] = []
+    for window in putInFront.reversed().map(\.shownTab) + visible
+    where visible.contains(window) && !windows.contains(window) { windows.append(window) }
+    return windows
   }
 }
 
@@ -88,6 +91,9 @@ extension NSApplication {
 @MainActor private var putInFront: [NSWindow] = []
 
 extension NSWindow {
+  fileprivate var shownTab: NSWindow {
+    tabbedWindows == nil ? self : tabGroup?.selectedWindow ?? self
+  }
   fileprivate func noteInFront() {
     putInFront.removeAll { $0 === self }
     putInFront.append(self)
@@ -110,10 +116,17 @@ public enum Step: Codable, Sendable {
   case press(String)
   /// Waits until Skyed shows this, then notes everything it shows.
   case see(Expected)
-  /// Puts the window with this title in front.
+  /// Puts the window or tab with this title in front, as opening its file again does. A click does
+  /// the same, unless the tab that shows is asking something. macOS then ignores clicks on others.
   case front(String)
   /// Minimizes the window with this title.
   case minimize(String)
+  /// Presses the red button of the frontmost window.
+  case closeWindow
+  /// Closes the tab with this title, as the button in the tab does.
+  case closeTab(String)
+  /// Moves the tab that shows to a window of its own, as dragging it out does.
+  case moveTabOut
   /// Makes the frontmost window this wide.
   case resize(width: Double)
   /// Scrolls down this many points, or up.
@@ -167,7 +180,10 @@ public struct Seen: Codable, Equatable, Sendable {
   public var rows: [Row] = []
   public var isEdited = false
   public var canUndo = false
+  /// How many windows are on screen. Tabs in the same window count as one.
   public var windows = 0
+  /// The titles of all tabs in the window, from left to right. Empty if it has no tab bar.
+  public var tabs: [String] = []
   /// How many UTF-16 units are before the cursor.
   public var cursor = 0
   public var cursorIsVisible = false
@@ -224,6 +240,7 @@ private func run(_ step: Step) throws -> Seen? {
   case .front(let title):
     try waitFor("the window \(title)") {
       let window = NSApp.windows.first { $0.title == title }
+      window?.tabGroup?.selectedWindow = window
       window?.makeKeyAndOrderFront(nil)
       return window.map { _ in true }
     }
@@ -232,6 +249,16 @@ private func run(_ step: Step) throws -> Seen? {
       let window = NSApp.windows.first { $0.title == title }
       window?.miniaturize(nil)
       return window?.isMiniaturized == true ? true : nil
+    }
+  case .closeWindow:
+    try onMain { NSApp.keyWindow!.standardWindowButton(.closeButton)!.performClick(nil) }
+  case .closeTab(let title):
+    try onMain { NSApp.windows.first { $0.title == title }!.performClose(nil) }
+  case .moveTabOut:
+    try onMain {
+      let window = NSApp.keyWindow!
+      window.moveTabToNewWindow(nil)
+      window.noteInFront()
     }
   case .resize(let width):
     try onMain {
@@ -402,6 +429,7 @@ private func key(_ name: String) -> (String, UInt16) {
   case "return": ("\r", 36)
   case "delete": ("\u{7F}", 51)
   case "tab": ("\t", 48)
+  case "backtab": ("\u{19}", 48)  // What a keyboard sends for Tab with Shift.
   case "escape": ("\u{1B}", 53)
   case "left": ("\u{F702}", 123)
   case "right": ("\u{F703}", 124)
@@ -421,7 +449,7 @@ func press(_ characters: String, code: UInt16, _ modifiers: NSEvent.ModifierFlag
         charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)!
       // The front window goes first, then the menu. NSApplication only passes on keys for the menu
       // while Skyed is in the background.
-      if modifiers.contains(.command) {
+      if modifiers.contains(.command) || (modifiers.contains(.control) && code == 48) {
         if type == .keyDown, NSApp.keyWindow?.performKeyEquivalent(with: event) == true { return }
         NSApp.postEvent(event, atStart: false)
       } else {
@@ -475,6 +503,7 @@ func press(_ characters: String, code: UInt16, _ modifiers: NSEvent.ModifierFlag
     seen.title = window.title
     seen.subtitle = window.subtitle
     seen.isEdited = window.isDocumentEdited
+    seen.tabs = window.tabbedWindows?.map(\.title) ?? []
     seen.canUndo = window.undoManager?.canUndo ?? false
     seen.findStatus = window.findStatus
     seen.disabledButtons = window.buttons.filter { !$0.isEnabled }.map(\.name)

@@ -47,5 +47,11 @@ import AppKit
       item("Find Previous", #selector(Editor.findPrevious), "G"),
       item("Go to Line…", #selector(Editor.goToLine), "l"),
     ])
+  let nextTab = item("Show Next Tab", #selector(Editor.showNextTab), "\t")
+  nextTab.keyEquivalentModifierMask = .control
+  // Tab with Shift is another character. AppKit would also take "\t" with Shift for Tab without it.
+  let previousTab = item("Show Previous Tab", #selector(Editor.showPreviousTab), "\u{19}")
+  previousTab.keyEquivalentModifierMask = [.control, .shift]
+  add("Window", [nextTab, previousTab])
   return menu
 }
