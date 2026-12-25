@@ -16,7 +16,7 @@ import Testing
     let files = try ["a.txt", "b.txt"].map { try skyed.file($0, Data("text".utf8)) }
     let seen = try skyed.open(
       files, [.see(.window), .press("cmd+w"), .see(.window), .press("cmd+w"), .quit])
-    #expect(seen.map(\.windows) == [2, 1])
+    #expect(seen.map(\.tabs.count) == [2, 0], "One file has no tab bar")
   }
 
   @Test func cancellingTheFirstDialogQuits() throws {
@@ -58,10 +58,11 @@ import Testing
       [files[0]],
       [
         .seeFile("1.txt"), .press("cmd+o"), .choose(path: files[1].path), .seeFile("2.txt"),
-        .minimize("1.txt"), .front("2.txt"), .press("cmd+w"), .see(.noWindow),
+        .moveTabOut, .minimize("1.txt"), .front("2.txt"), .press("cmd+w"), .see(.noWindow),
         .press("cmd+o"), .choose(path: files[2].path), .seeFile("3.txt"),
       ])
     #expect(seen.last?.windows == 1)
+    #expect(seen.last?.tabs == [], "It doesn't open in a window that is minimized")
   }
 
   // MARK: Flow 4
@@ -128,8 +129,8 @@ import Testing
       [files[0]],
       [
         .seeFile("1.txt"), .type("a"),
-        .press("cmd+o"), .choose(path: files[1].path), .seeFile("2.txt"),
-        .press("cmd+o"), .choose(path: files[2].path), .seeFile("3.txt"), .type("a"),
+        .press("cmd+o"), .choose(path: files[1].path), .seeFile("2.txt"), .moveTabOut,
+        .press("cmd+o"), .choose(path: files[2].path), .seeFile("3.txt"), .moveTabOut, .type("a"),
         .press("cmd+q"), .see(.alert), .click("Don’t Save"), .see(.alert), .click("Cancel"),
         .see(.window),
         .press("cmd+q"), .see(.alert), .click("Save"), .see(.alert), .click("Save"), .quit,
@@ -147,7 +148,7 @@ import Testing
       [files[0]],
       [
         .seeFile("1.txt"), .type("a"), .press("cmd+o"), .choose(path: files[1].path),
-        .seeFile("2.txt"), .type("a"), .press("cmd+q"), .see(.alert),
+        .seeFile("2.txt"), .moveTabOut, .type("a"), .press("cmd+q"), .see(.alert),
       ] + steps)
     #expect(seen[2].alert?.contains("1.txt") == true)
     return (seen, files)

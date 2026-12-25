@@ -27,7 +27,7 @@ import Testing
       try #expect(skyed.command("second.txt") == done)
       try #expect(skyed.processes() == running)
     }
-    #expect(seen.map(\.windows) == [1, 1, 2, 1, 1])
+    #expect(seen.map(\.tabs.count) == [0, 0, 2, 0, 0])
     #expect(seen[2].text == "two")
     #expect(seen[3].text == "aone", "The running app still has the edit")
     try #expect(Data(contentsOf: first) == Data("aone".utf8))
@@ -40,8 +40,23 @@ import Testing
       for name in names { try #expect(skyed.command(name) == done) }
       try #expect(skyed.processes().count == 1)
     }
-    #expect(seen[0].windows == 10)
+    #expect(seen[0].windows == 1)
+    #expect(seen[0].tabs == names)
     #expect(seen[0].text == "10.txt")
+  }
+
+  /// None of its windows is visible then.
+  @Test func aHiddenSkyedAlsoOpensATab() throws {
+    for name in ["a.txt", "b.txt"] { _ = try skyed.file(name, Data("text".utf8)) }
+    let seen = try skyed.run([
+      .seeFile("a.txt"), .press("cmd+h"), .see(.noWindow), .seeFile("b.txt"),
+    ]) {
+      try #expect(skyed.command("a.txt") == done)
+      try skyed.wait(until: 2)
+      try #expect(skyed.command("b.txt") == done)
+    }
+    #expect(seen[2].windows == 1)
+    #expect(seen[2].tabs == ["a.txt", "b.txt"])
   }
 
   // MARK: Lines
@@ -75,6 +90,7 @@ import Testing
       try #expect(skyed.command("b.txt") == done)
     }
     #expect(seen[1].windows == 1)
+    #expect(seen[1].tabs == [])
     #expect(seen[1].cursor == 8, "Without a line, the cursor stays")
   }
 
@@ -135,7 +151,7 @@ import Testing
       try #expect(skyed.command("real/sub/a.txt", "link/a.txt") == done)  // One file.
       try #expect(skyed.command("last.txt", "dangling") == done)  // One file.
     }
-    #expect(seen[0].windows == 4)
+    #expect(seen[0].tabs.count == 4)
   }
 
   // MARK: The command itself

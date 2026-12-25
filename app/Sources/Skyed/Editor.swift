@@ -1,8 +1,9 @@
 import AppKit
 import SkyedCore
 
-/// One file in one window. It doesn't use NSDocument, because that starts macOS's helper processes
-/// for the open and save dialogs, about 35 MB, soon after a file opens.
+/// One file in one tab. To macOS, every tab is a window, so each has its own cursor and undo history.
+/// It doesn't use NSDocument, because that starts macOS's helper processes for the open and save
+/// dialogs, about 35 MB, soon after a file opens.
 @MainActor final class Editor: NSObject {
   private(set) static var all: [Editor] = []
 
@@ -14,6 +15,8 @@ import SkyedCore
   private var version: FileVersion
   /// Nil if the file is read-only, because saving could damage it.
   private let encoding: TextEncoding?
+  /// Why the file is read-only, until that has been shown.
+  private var warning: String?
   /// Once it is, undoing every edit no longer gives the text that is on disk.
   private var wasSaved = false
   /// The answer was Don't Save while quitting, and nothing was typed since.
@@ -26,11 +29,23 @@ import SkyedCore
     if editor == nil {
       let isNew = try canBeNew && FileVersion(of: url) == .missing
       let new = Editor(try isNew ? TextFile(Data()) : TextFile(contentsOf: url), at: url)
+      front?.window.addTabbedWindow(new.window, ordered: .above)
       all.append(new)
       editor = new
     }
-    editor?.window.makeKeyAndOrderFront(nil)
+    editor?.show()
+    editor?.showWarning()
     if let line { editor?.textView.go(toLine: line) }
+  }
+
+  /// The one that gets the next file as a tab next to it. Nil if every window is minimized.
+  private static var front: Editor? {
+    // Has the tabs behind the one that shows too. Not `isVisible`, because no window is while
+    // Skyed is hidden.
+    NSApp.orderedWindows.lazy.compactMap { window in
+      let shown = window.tabGroup?.selectedWindow ?? window
+      return all.first { $0.window === shown }
+    }.first { !$0.window.isMiniaturized }
   }
 
   private static func editor(of url: URL) -> Editor? {
@@ -45,7 +60,6 @@ import SkyedCore
       contentRect: NSRect(x: 0, y: 0, width: 900, height: 700),
       styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered,
       defer: false)
-    var warning: String?
     switch file.access {
     case .editable(let encoding): self.encoding = encoding
     case .readOnly(let text): (encoding, warning) = (nil, text)
@@ -67,15 +81,19 @@ import SkyedCore
     window.delegate = self
     window.isReleasedWhenClosed = false
     window.isRestorable = false
+    window.tabbingIdentifier = "editor"
     window.center()
     showName()
     NotificationCenter.default.addObserver(
       self, selector: #selector(didUndo), name: .NSUndoManagerDidUndoChange,
       object: window.undoManager)
-    if let warning {
-      window.subtitle = "Read-only"
-      show(warning, title: "“\(url.lastPathComponent)” is open read-only.")
-    }
+    if warning != nil { window.subtitle = "Read-only" }
+  }
+
+  private func showWarning() {
+    guard let warning else { return }
+    show(warning, title: "“\(url.lastPathComponent)” is open read-only.")
+    self.warning = nil
   }
 
   private func showName() {
@@ -93,6 +111,24 @@ import SkyedCore
     alert.messageText = title
     alert.informativeText = text
     alert.beginSheetModal(for: window)
+  }
+
+  // MARK: Tabs
+
+  @objc func showNextTab(_: Any?) { showTab(1) }
+  @objc func showPreviousTab(_: Any?) { showTab(-1) }
+
+  /// AppKit has actions for this too, but they do nothing while another app is active. So the tests
+  /// couldn't use them.
+  private func showTab(_ distance: Int) {
+    guard let tabs = window.tabbedWindows, let index = tabs.firstIndex(of: window) else { return }
+    (tabs[(index + distance + tabs.count) % tabs.count].delegate as? Editor)?.show()
+  }
+
+  private func show() {
+    // The next line alone doesn't switch to a tab that is asking something.
+    window.tabGroup?.selectedWindow = window
+    window.makeKeyAndOrderFront(nil)
   }
 
   // MARK: Find
@@ -150,7 +186,7 @@ import SkyedCore
     // The other windows still work while one asks, so this looks at all of them every time.
     for editor in all { editor.textView.finishInput() }
     guard let next = all.first(where: { $0.isEdited && !$0.canDiscard }) else { return done(true) }
-    next.window.makeKeyAndOrderFront(nil)
+    next.show()
     // It is already asking or showing something else.
     guard next.window.attachedSheet == nil else { return done(false) }
     next.askToClose { canClose in
@@ -197,7 +233,7 @@ import SkyedCore
       guard response == .OK, let new = panel.url else { return }
       if let other = Self.editor(of: new), other !== self {
         return show(
-          "It is open in another window. Close that window first, or choose another name.",
+          "It is already open in Skyed. Close it first, or choose another name.",
           title: "“\(new.lastPathComponent)” can’t be replaced.")
       }
       // The dialog has asked whether to replace the file, if there is one.
@@ -282,6 +318,7 @@ extension Editor: NSTextViewDelegate, NSTextFieldDelegate, NSWindowDelegate, NSM
   func windowShouldClose(_: NSWindow) -> Bool {
     textView.finishInput()
     guard isEdited else { return true }
+    show()  // The button in a tab closes it while another one shows.
     askToClose { [self] canClose in if canClose { window.close() } }
     return false
   }
@@ -297,6 +334,7 @@ extension Editor: NSTextViewDelegate, NSTextFieldDelegate, NSWindowDelegate, NSM
     case #selector(saveFileAs): encoding != nil
     case #selector(goToLine), #selector(find), #selector(findNext), #selector(findPrevious):
       window.attachedSheet == nil
+    case #selector(showNextTab), #selector(showPreviousTab): window.tabbedWindows != nil
     default: true
     }
   }

@@ -177,7 +177,7 @@ import Testing
         .press("cmd+shift+s"), .choose(path: other.path), .see(.alert), .click("OK"),
         .see(.window),
       ])
-    #expect(seen[2].alert?.contains("open in another window") == true)
+    #expect(seen[2].alert?.contains("already open") == true)
     #expect(seen[3].title == "notes.txt")
     #expect(try Data(contentsOf: other) == Data("other".utf8))
   }
@@ -194,7 +194,7 @@ import Testing
       ])
     #expect(seen[2].title == "other.txt")
     #expect(seen[2].text == "other")
-    #expect(seen[2].windows == 2)
+    #expect(seen[2].tabs == ["notes.txt", "other.txt"])
   }
 
   @Test func asksForAFileWhenItStartsWithoutOne() throws {
@@ -210,6 +210,7 @@ import Testing
     try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
     let seen = try skyed.open([file, link], [.see(.window)])
     #expect(seen[0].windows == 1)
+    #expect(seen[0].tabs == [])
   }
 
   @Test func readsAFileAgainAfterItsWindowWasClosed() throws {

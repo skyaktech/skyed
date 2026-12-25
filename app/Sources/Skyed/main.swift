@@ -4,7 +4,8 @@ import AppKit
 for key in ["NSAutomaticPeriodSubstitutionEnabled", "NSAutomaticCapitalizationEnabled"] {
   UserDefaults.standard.set(false, forKey: key)
 }
-NSWindow.allowsAutomaticWindowTabbing = false  // Tabs come in step 5.4.
+// Editor makes the tabs, so that they don't depend on a setting of macOS.
+NSWindow.allowsAutomaticWindowTabbing = false
 
 let app = NSApplication.shared
 let delegate = AppDelegate()
