@@ -10,9 +10,10 @@ let package = Package(
     .executableTarget(
       name: "Skyed",
       dependencies: [
-        .product(name: "FileRequest", package: "cli"),
+        "CutText", .product(name: "FileRequest", package: "cli"),
         .product(name: "SkyedCore", package: "core"),
       ]),
+    .target(name: "CutText"),
     // The tests load this into Skyed to press keys and read the window. It isn't part of the app.
     .target(name: "Driver"),
     .target(name: "DriverLoader", dependencies: ["Driver"]),

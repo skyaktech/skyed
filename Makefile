@@ -41,10 +41,11 @@ app:
 	./app/build.sh
 
 # Each test launches its own copy of the real app, in the background. Some open sample files.
-# The ones with 100 MB run on their own after the others, because each would slow down the rest.
+# The ones with big files and long lines run after the others, because each would slow down the rest.
 test-app: testdata
-	swift test --package-path app --only-use-versions-from-resolved-file --skip BigFilesTests
+	swift test --package-path app --only-use-versions-from-resolved-file --skip 'BigFilesTests|LongLinesTests'
 	swift test --package-path app --only-use-versions-from-resolved-file --filter BigFilesTests
+	swift test --package-path app --only-use-versions-from-resolved-file --filter LongLinesTests
 
 # make bench APP="/Applications/CotEditor.app" FILE=some.rs ARGS="--json report.json"
 bench:

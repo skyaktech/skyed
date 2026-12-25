@@ -17,6 +17,7 @@ final class TextView: NSTextView {
     // Only lays out what is on screen.
     layoutManager.allowsNonContiguousLayout = true
     layoutManager.backgroundLayoutEnabled = false
+    layoutManager.typesetter = Typesetter()
     storage.addLayoutManager(layoutManager)
     let container = NSTextContainer(size: NSSize(width: 0, height: unlimited))
     container.widthTracksTextView = true
@@ -54,13 +55,16 @@ final class TextView: NSTextView {
 
   func load(_ text: String) {
     string = text
+    laidOut = 0
     updateLineNumbers()
     checkFonts()
+    layOutLongLines()
     setSelectedRange(NSRange(location: 0, length: 0))
-    let bytes = text.utf8
-    if let first = bytes.firstIndex(where: { $0 == 10 || $0 == 13 }) {
-      let isCR = bytes[first] == 13
-      lineBreak = isCR ? (bytes[first...].dropFirst().first == 10 ? "\r\n" : "\r") : "\n"
+    if let end = lines.start(ofLine: 2) {
+      let units = textStorage!.mutableString
+      let last = units.character(at: end - 1)
+      let isCRLF = last == 10 && end > 1 && units.character(at: end - 2) == 13
+      lineBreak = isCRLF ? "\r\n" : last == 13 ? "\r" : "\n"
     }
   }
 
@@ -93,7 +97,10 @@ final class TextView: NSTextView {
     // Room for three digits or more, and for one on both sides.
     let digits = max(String(lineCount).count, 3) + 2
     let inset = NSSize(width: ceil(CGFloat(digits) * Self.digitWidth) / 2, height: 0)
-    if inset != textContainerInset { textContainerInset = inset }
+    if inset != textContainerInset {
+      textContainerInset = inset
+      laidOut = 0  // The text gets narrower or wider.
+    }
     // AppKit only draws the rows again that changed or moved, but the others have new numbers too.
     needsDisplay = true
   }
@@ -102,6 +109,7 @@ final class TextView: NSTextView {
     super.didChangeText()
     updateLineNumbers()
     checkFonts()
+    layOutLongLines()
   }
 
   // MARK: Fonts
@@ -142,6 +150,93 @@ final class TextView: NSTextView {
       layoutManager.hasUncheckedFonts = false
       self?.isCheckingFonts = false
     }
+  }
+
+  // MARK: Long lines
+
+  /// Laying out this much takes about 25 ms, so scrolling far within a shorter line is no problem.
+  private static let longLine = 250_000
+  /// The layout needs about 5 bytes for each UTF-16 unit, here 100 MB. With more text, there isn't
+  /// enough memory left for that.
+  private static let mostToLayOut = 20_000_000
+
+  private var isLayingOut = false
+  /// Long lines are laid out up to here.
+  private var laidOut = 0
+
+  /// To show a place far down in a line, AppKit first lays out all of the line before it. In 10 MB
+  /// that takes a second. This does it earlier, a few milliseconds at a time, and like `checkFonts`
+  /// it waits until nobody types or scrolls.
+  private func layOutLongLines() {
+    guard !isLayingOut, textStorage!.length > Self.longLine,
+      textStorage!.length <= Self.mostToLayOut
+    else { return }
+    isLayingOut = true
+    Task { [weak self] in
+      let layoutManager = self?.layoutManager as? LayoutManager
+      var left: [Range<Int>] = []
+      var editCount: Int?
+      var visible: NSRect?
+      while let self, let layoutManager {
+        if editCount != layoutManager.editCount || visible != visibleRect {
+          (editCount, visible) = (layoutManager.editCount, visibleRect)
+          try? await Task.sleep(for: .milliseconds(300))
+          left = []
+          continue
+        }
+        if left.isEmpty { left = linesToLayOut() }
+        guard let line = left.first, let typesetter = layoutManager.typesetter as? Typesetter
+        else { break }
+        // Asking the layout manager would take longer, because it looks for the start of the line
+        // every time.
+        let end = typesetter.layOut(line, for: layoutManager, rows: 400)
+        laidOut = end
+        left[0] = min(end, line.upperBound)..<line.upperBound
+        if left[0].isEmpty {
+          left.removeFirst()
+          sizeToFit()  // The height was only an estimate.
+        }
+        visible = visibleRect  // That can move the text.
+        try? await Task.sleep(for: .milliseconds(1))  // Keys and drawing go first.
+      }
+      self?.isLayingOut = false
+    }
+  }
+
+  /// What is missing of every long line. Doesn't look at all lines, because there can be millions.
+  private func linesToLayOut() -> [Range<Int>] {
+    let layoutManager = layoutManager as! LayoutManager
+    let length = textStorage!.length
+    guard length <= Self.mostToLayOut else { return [] }
+    if length == 0 {
+      laidOut = 0
+    } else if let edit = layoutManager.firstEdit, edit < laidOut {
+      // AppKit keeps the rows before the edit.
+      var row = NSRange()
+      let glyph = layoutManager.glyphIndexForCharacter(at: min(edit, length - 1))
+      layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: &row)
+      laidOut = layoutManager.characterIndexForGlyph(at: row.location)
+    }
+    layoutManager.firstEdit = nil
+    var ranges: [Range<Int>] = []
+    // A line that is longer than one step has at least one of these places in it.
+    for place in stride(from: 0, to: length, by: Self.longLine) {
+      let line = lines.line(at: place)
+      let range = lines.start(ofLine: line)!..<(lines.start(ofLine: line + 1) ?? length)
+      if range.count > Self.longLine, range != ranges.last { ranges.append(range) }
+    }
+    return ranges.filter { $0.upperBound > laidOut }.map {
+      max($0.lowerBound, laidOut)..<$0.upperBound
+    }
+  }
+
+  /// Another width needs other rows.
+  override func setFrameSize(_ size: NSSize) {
+    let isWidthNew = size.width != frame.width
+    super.setFrameSize(size)
+    guard isWidthNew else { return }
+    laidOut = 0
+    layOutLongLines()
   }
 
   override func drawBackground(in rect: NSRect) {
