@@ -1,15 +1,14 @@
 name: CI
 
+# Paused until version 1 is out: runs only when started by hand. PLAN.md says how to turn it back on.
 on:
-  pull_request:
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  check: # The rule that protects `main` requires this job by name.
+  check: # When CI is on, the rule that protects `main` requires this job by name.
     runs-on: xcode-27
     timeout-minutes: 15
     steps:

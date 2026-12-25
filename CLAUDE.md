@@ -3,7 +3,7 @@
 A small, fast text editor for macOS 27+ on Apple silicon. [PLAN.md](PLAN.md) is the source of truth for scope, steps and rules: read it before changing anything.
 
 - **Bundle ID:** `tech.skyak.skyed`
-- **Check everything:** `make check`, the same command CI runs. It must pass before you open a pull request.
+- **Check everything:** `make check`. It must pass on this Mac before you open a pull request: CI is paused, so nothing else checks it.
 - **Work in steps:** one step from PLAN.md per branch and pull request. Never push to `main`, and never merge.
 - **Stay in scope:** if a feature isn't on PLAN.md's version 1 list, don't build it.
 - **Never lose or change someone's text.** A file that wasn't edited saves back byte for byte the same.

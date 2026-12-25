@@ -26,7 +26,7 @@ skyed src/main.rs:42    # Goes to line 42.
 make check
 ```
 
-This runs everything CI runs. Changes reach `main` only through pull requests with passing CI.
+This runs every check. Changes reach `main` only through pull requests, and it must pass before you open one. CI runs the same command, but only when started by hand for now.
 
 ```sh
 make testdata
