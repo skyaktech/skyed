@@ -29,6 +29,10 @@ public func start() {
   replace(
     #selector(getter: NSWindow.isKeyWindow), of: NSWindow.self,
     with: #selector(getter: NSWindow.isFrontWindow))
+  // AppKit asks this when it draws. Buttons only have the accent color in the window with the focus.
+  replace(
+    Selector(("hasKeyAppearance")), of: NSWindow.self,
+    with: #selector(getter: NSWindow.isFrontWindow))
   method_exchangeImplementations(
     class_getInstanceMethod(NSWindow.self, #selector(NSWindow.makeKeyAndOrderFront))!,
     class_getInstanceMethod(NSWindow.self, #selector(NSWindow.noteAndMakeKeyAndOrderFront))!)
@@ -165,6 +169,11 @@ public enum Step: Codable, Sendable {
   /// Types into the find bar. Until the search is done, it keeps checking how long the window takes
   /// to respond. Then notes everything Skyed shows.
   case watchSearch(typing: String)
+  /// Switches macOS to dark or light, but only for Skyed.
+  case switchMacOS(dark: Bool)
+  /// Waits until what Skyed has drawn is dark or light, then notes everything it shows, with the
+  /// contrast of all text.
+  case seeTexts(dark: Bool)
   /// Waits until Skyed has quit by itself. Only as the last step.
   case quit
 
@@ -205,6 +214,8 @@ public struct Seen: Codable, Equatable, Sendable {
   public var keyMilliseconds: [Double] = []
   /// How long the window took to respond, each time it was checked during a search.
   public var searchMilliseconds: [Double] = []
+  /// All text in the window, and how well it can be read.
+  public var texts: [ShownText] = []
 }
 
 public struct Output: Codable, Sendable {
@@ -343,6 +354,13 @@ private func run(_ step: Step) throws -> Seen? {
     }
     var seen = try waitFor("window") { look(for: .window) }
     seen.searchMilliseconds = times
+    return seen
+  case .switchMacOS(let dark): try onMain { try setMacOSAppearance(dark: dark) }
+  case .seeTexts(let dark):
+    var seen = try waitFor("a \(dark ? "dark" : "light") window") {
+      textView()?.wasDrawnDark == dark ? look(for: .window) : nil
+    }
+    seen.texts = try onMain { NSApp.keyWindow!.texts }
     return seen
   case .quit:
     // Quitting ends this thread too.
@@ -548,7 +566,7 @@ extension NSButton {
 }
 
 extension NSView {
-  fileprivate var all: [NSView] { [self] + subviews.flatMap(\.all) }
+  var all: [NSView] { [self] + subviews.flatMap(\.all) }
 }
 
 // MARK: Threads

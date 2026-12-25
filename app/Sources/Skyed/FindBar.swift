@@ -30,7 +30,8 @@ import SkyedCore
 
   private func makeView() -> NSView {
     for (field, name) in [(queryField, "Find"), (replacementField, "Replace With")] {
-      field.placeholderString = name
+      field.placeholderAttributedString = NSAttributedString(
+        string: name, attributes: [.foregroundColor: Theme.secondary, .font: field.font!])
       field.setAccessibilityLabel(name)
       field.delegate = self
       field.cell?.isScrollable = true
@@ -41,7 +42,7 @@ import SkyedCore
     replacementField.nextKeyView = queryField
     status.identifier = NSUserInterfaceItemIdentifier("find-status")
     status.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-    status.textColor = .secondaryLabelColor
+    status.textColor = Theme.secondary
     status.lineBreakMode = .byTruncatingTail
 
     func set(_ button: NSButton, _ title: String, _ name: String, _ action: Selector) {
@@ -168,6 +169,10 @@ import SkyedCore
   }
 
   @objc private func queryChanged() {
+    // Buttons that aren't pushed would get this color too.
+    for toggle in [matchCase, isRegex] {
+      toggle.bezelColor = toggle.state == .on ? Theme.pushedButton : nil
+    }
     matches = nil
     find(.from(textView.selectedRange().location))
   }

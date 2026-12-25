@@ -158,19 +158,3 @@ final class LayoutManager: NSLayoutManager {
       as? NSColor
   }
 }
-
-extension Highlighter.Token.Kind {
-  /// These follow light and dark mode. Themes come in step 5.5.
-  fileprivate var color: NSColor {
-    switch self {
-    case .keyword, .tag: .systemPink
-    case .type: .systemTeal
-    case .function, .heading: .systemPurple
-    case .property, .attribute: .systemBrown
-    case .string, .escape, .code: .systemRed
-    case .number, .constant, .link: .systemBlue
-    case .emphasis, .strong: .systemIndigo
-    case .comment, .markup: .secondaryLabelColor
-    }
-  }
-}

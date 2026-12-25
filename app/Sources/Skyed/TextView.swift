@@ -29,6 +29,11 @@ final class TextView: NSTextView {
     view.isRichText = false
     view.font = textFont
     view.textColor = .textColor
+    // In light mode, macOS would leave the colors of the theme on top of the accent color, which can
+    // be any. In dark mode it already does this.
+    view.selectedTextAttributes[.foregroundColor] = NSColor.textColor
+    // Without the background of macOS, which the colors of the theme aren't made for.
+    view.markedTextAttributes = [.underlineStyle: NSUnderlineStyle.single.rawValue]
     view.allowsUndo = true
 
     view.isAutomaticQuoteSubstitutionEnabled = false
@@ -106,7 +111,7 @@ final class TextView: NSTextView {
     let glyphs = layoutManager.glyphRange(forBoundingRect: rows, in: textContainer)
     let visible = layoutManager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
     let attributes: [NSAttributedString.Key: Any] = [
-      .font: Self.textFont, .foregroundColor: NSColor.secondaryLabelColor,
+      .font: Self.textFont, .foregroundColor: Theme.secondary,
     ]
     for line in lines.line(at: visible.location)...lines.line(at: visible.upperBound) {
       let start = lines.start(ofLine: line)!

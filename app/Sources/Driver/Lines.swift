@@ -14,6 +14,8 @@ public struct Row: Codable, Equatable, Sendable {
 /// this also has the numbers that Skyed forgot to draw again.
 @MainActor private var drawn: [ObjectIdentifier: [(text: String, rect: NSRect)]] = [:]
 @MainActor private var drawing: ObjectIdentifier?
+/// Whether each text view was dark when it was last drawn completely.
+@MainActor private var drawnDark: [ObjectIdentifier: Bool] = [:]
 
 @MainActor func recordDrawing() {
   let background = class_getInstanceMethod(
@@ -23,6 +25,9 @@ public struct Row: Codable, Equatable, Sendable {
   let newBackground: @convention(block) (NSTextView, NSRect) -> Void = { view, rect in
     let id = ObjectIdentifier(view)
     drawing = id
+    if rect.contains(view.visibleRect) {
+      drawnDark[id] = view.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+    }
     drawn[id, default: []].removeAll { rect.contains(NSPoint(x: $0.rect.midX, y: $0.rect.midY)) }
     oldBackground(view, #selector(NSTextView.drawBackground(in:)), rect)
   }
@@ -46,6 +51,17 @@ public struct Row: Codable, Equatable, Sendable {
 }
 
 extension NSTextView {
+  /// Nil if it hasn't been drawn yet.
+  var wasDrawnDark: Bool? {
+    window?.displayIfNeeded()
+    return drawnDark[ObjectIdentifier(self)]
+  }
+
+  /// Every line number on screen.
+  var numbers: [(text: String, rect: NSRect)] {
+    (drawn[ObjectIdentifier(self)] ?? []).filter { isVisible($0.rect) }
+  }
+
   /// Every row that is at least half visible, and every number that isn't next to a row.
   var rows: [Row] {
     // Finishes the frame, which only draws what Skyed has marked as changed.

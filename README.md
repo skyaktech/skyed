@@ -2,7 +2,7 @@
 
 A small, fast text editor for the Mac: Notepad with syntax highlighting. Open a file, read it, change a few lines, save, close.
 
-**Status:** early. You can build an app that opens, edits and saves text files with syntax highlighting, line numbers, find and replace, and tabs. [PLAN.md](PLAN.md) has the scope, the steps and the progress.
+**Status:** early. You can build an app that opens, edits and saves text files with syntax highlighting, line numbers, find and replace, tabs, and light and dark themes that follow macOS. [PLAN.md](PLAN.md) has the scope, the steps and the progress.
 
 ## Requirements
 
