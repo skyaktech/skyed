@@ -23,6 +23,41 @@ extension NSTextView {
     return colors(in: range).allSatisfy { $0 == color } ? true : nil
   }
 
+  /// The line numbers, and every visible word in its own color. If only a part of a word is
+  /// selected, that part is on its own.
+  var pieces: [(text: String, color: String?, rect: NSRect)] {
+    let (text, visible, selection) = (string as NSString, visibleRange, selectedRange())
+    let colors = colors(in: visible)
+    let origin = textContainerOrigin
+    var pieces = numbers.map { (text: $0.text, color: String?.none, rect: $0.rect) }
+    var start = visible.location
+    func isSpace(_ index: Int) -> Bool {
+      Unicode.Scalar(text.character(at: index)).map(CharacterSet.whitespacesAndNewlines.contains)
+        ?? false
+    }
+    for end in visible.location..<visible.upperBound {
+      let next = end + 1
+      let goesOn =
+        next < visible.upperBound && !isSpace(next) && !isSpace(end)
+        && colors[next - visible.location] == colors[end - visible.location]
+        && selection.contains(next) == selection.contains(end)
+      if goesOn { continue }
+      if !isSpace(end) {
+        let range = NSRange(start..<next)
+        let glyphs = layoutManager!.glyphRange(
+          forCharacterRange: range, actualCharacterRange: nil)
+        let rect = layoutManager!.boundingRect(forGlyphRange: glyphs, in: textContainer!)
+        pieces.append(
+          (
+            text.substring(with: range), colors[end - visible.location],
+            rect.offsetBy(dx: origin.x, dy: origin.y)
+          ))
+      }
+      start = next
+    }
+    return pieces
+  }
+
   fileprivate var visibleRange: NSRange {
     let glyphs = layoutManager!.glyphRange(forBoundingRect: visibleRect, in: textContainer!)
     return layoutManager!.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)

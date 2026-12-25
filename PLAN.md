@@ -245,7 +245,7 @@ Before you start, your Mac needs macOS 27 and Xcode 27. Check with `sw_vers` and
   *Done when:* flow 8 passes, and searching 100 MB doesn't freeze the window.
 - [x] **5.4 Tabs.**
   *Done when:* flow 9 passes.
-- [ ] **5.5 Themes.**
+- [x] **5.5 Themes.**
   *Done when:* they switch with macOS while Skyed is running, and all text has at least 4.5:1 contrast.
 
 ### Milestone 6: big files and rough edges

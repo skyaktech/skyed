@@ -7,11 +7,11 @@ import Testing
   init() throws { skyed = try Skyed() }
   deinit { skyed.delete() }
 
-  private static let keyword = "systemPinkColor"
-  private static let type = "systemTealColor"
-  private static let number = "systemBlueColor"
-  private static let string = "systemRedColor"
-  private static let comment = "secondaryLabelColor"
+  private static let keyword = "keyword"
+  private static let type = "type"
+  private static let number = "number"
+  private static let string = "string"
+  private static let comment = "secondary"
 
   // MARK: Flow 6
 
