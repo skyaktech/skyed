@@ -9,6 +9,7 @@ import SkyedCore
   private let window: NSWindow
   private let textView: TextView
   private let highlighting: Highlighting
+  private let scrollView = NSScrollView()
   private var url: URL
   private var version: FileVersion
   /// Nil if the file is read-only, because saving could damage it.
@@ -49,7 +50,6 @@ import SkyedCore
     case .editable(let encoding): self.encoding = encoding
     case .readOnly(let text): (encoding, warning) = (nil, text)
     }
-    let scrollView = NSScrollView()
     let layoutManager: LayoutManager
     (textView, layoutManager) = TextView.make()
     highlighting = Highlighting(textView, layoutManager, in: scrollView.contentView)
@@ -94,6 +94,15 @@ import SkyedCore
     alert.informativeText = text
     alert.beginSheetModal(for: window)
   }
+
+  // MARK: Find
+
+  /// Made when it is first used, so that opening a file doesn't wait for it.
+  private lazy var findBar = FindBar(for: textView, in: scrollView)
+
+  @objc func find(_: Any?) { findBar.show() }
+  @objc func findNext(_: Any?) { findBar.findNext() }
+  @objc func findPrevious(_: Any?) { findBar.findPrevious() }
 
   // MARK: Go to line
 
@@ -277,13 +286,17 @@ extension Editor: NSTextViewDelegate, NSTextFieldDelegate, NSWindowDelegate, NSM
     return false
   }
 
-  func windowWillClose(_: Notification) { Self.all.removeAll { $0 === self } }
+  func windowWillClose(_: Notification) {
+    if scrollView.findBarView != nil { findBar.stop() }
+    Self.all.removeAll { $0 === self }
+  }
 
   func validateMenuItem(_ item: NSMenuItem) -> Bool {
     switch item.action {
     case #selector(saveFile): canSave
     case #selector(saveFileAs): encoding != nil
-    case #selector(goToLine): window.attachedSheet == nil
+    case #selector(goToLine), #selector(find), #selector(findNext), #selector(findPrevious):
+      window.attachedSheet == nil
     default: true
     }
   }

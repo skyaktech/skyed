@@ -122,6 +122,9 @@ public enum Step: Codable, Sendable {
   case compose(String)
   /// Waits until the frontmost window has this title, then notes everything it shows.
   case seeFile(String)
+  /// Waits until the Save dialog suggests this file, then notes everything Skyed shows. On a busy Mac
+  /// it starts with the Documents folder, and only then goes to the right one.
+  case seeSuggestion(path: String)
   /// Picks this file in the Open or Save dialog that is showing.
   case choose(path: String)
   /// Closes the Open or Save dialog that is showing.
@@ -140,6 +143,15 @@ public enum Step: Codable, Sendable {
   case seeColor(of: String, String?)
   /// Types while it watches the colors of every frame, then notes everything Skyed shows.
   case watch(typing: String)
+  /// Presses a button in the frontmost window, by its title or accessibility label.
+  case push(String)
+  /// Puts the cursor before this UTF-16 unit of the text, as a click there would.
+  case clickText(Int)
+  /// Waits until the find bar says this, then notes everything Skyed shows.
+  case seeFind(String)
+  /// Types into the find bar. Until the search is done, it keeps checking how long the window takes
+  /// to respond. Then notes everything Skyed shows.
+  case watchSearch(typing: String)
   /// Waits until Skyed has quit by itself. Only as the last step.
   case quit
 
@@ -159,6 +171,11 @@ public struct Seen: Codable, Equatable, Sendable {
   /// How many UTF-16 units are before the cursor.
   public var cursor = 0
   public var cursorIsVisible = false
+  public var selection = ""
+  /// What the find bar says. Nil if there is no find bar.
+  public var findStatus: String?
+  /// The buttons in the window that can't be pressed.
+  public var disabledButtons: [String] = []
   /// All text in the alert, if there is one.
   public var alert: String?
   /// The button that Return presses. Alerts ignore the Return key of the driver.
@@ -170,6 +187,8 @@ public struct Seen: Codable, Equatable, Sendable {
   public var flickers: [String] = []
   /// For each key that was watched, how long Skyed took to draw it.
   public var keyMilliseconds: [Double] = []
+  /// How long the window took to respond, each time it was checked during a search.
+  public var searchMilliseconds: [Double] = []
 }
 
 public struct Output: Codable, Sendable {
@@ -197,6 +216,10 @@ private func run(_ step: Step) throws -> Seen? {
   case .seeFile(let title):
     return try waitFor("the window \(title)") {
       look(for: .window).flatMap { $0.title == title ? $0 : nil }
+    }
+  case .seeSuggestion(let path):
+    return try waitFor("the dialog to suggest \(path)") {
+      look(for: .dialog).flatMap { $0.suggestedFile?.hasSuffix(path) == true ? $0 : nil }
     }
   case .front(let title):
     try waitFor("the window \(title)") {
@@ -262,6 +285,37 @@ private func run(_ step: Step) throws -> Seen? {
     var seen = try waitFor("window") { look(for: .window) }
     seen.flickers = keys.flatMap(\.flickers)
     seen.keyMilliseconds = keys.map(\.milliseconds)
+    return seen
+  case .push(let name):
+    try waitFor("the button \(name)") {
+      let button = NSApp.keyWindow?.buttons.first { $0.name == name && $0.isEnabled }
+      button?.performClick(nil)
+      return button.map { _ in true }
+    }
+  case .clickText(let position):
+    try onMain {
+      NSApp.keyWindow!.makeFirstResponder(textView())
+      textView()!.setSelectedRange(NSRange(location: position, length: 0))
+    }
+  case .seeFind(let status):
+    return try waitFor("the find bar to say “\(status)”") {
+      look(for: .window).flatMap { $0.findStatus == status ? $0 : nil }
+    }
+  case .watchSearch(let text):
+    var times: [Double] = []
+    func time<T>(_ body: () throws -> T) rethrows -> T {
+      let start = CACurrentMediaTime()
+      defer { times.append((CACurrentMediaTime() - start) * 1000) }
+      return try body()
+    }
+    for character in text { try time { try press(String(character), code: 0, []) } }
+    let end = Date(timeIntervalSinceNow: 40)
+    while try time({ try onMain { NSApp.keyWindow?.findStatus == "Searching…" } }) {
+      guard Date() < end else { throw DriverError(description: "the search takes too long") }
+      Thread.sleep(forTimeInterval: 0.005)
+    }
+    var seen = try waitFor("window") { look(for: .window) }
+    seen.searchMilliseconds = times
     return seen
   case .quit:
     // Quitting ends this thread too.
@@ -347,6 +401,7 @@ private func key(_ name: String) -> (String, UInt16) {
   switch name {
   case "return": ("\r", 36)
   case "delete": ("\u{7F}", 51)
+  case "tab": ("\t", 48)
   case "escape": ("\u{1B}", 53)
   case "left": ("\u{F702}", 123)
   case "right": ("\u{F703}", 124)
@@ -421,13 +476,23 @@ func press(_ characters: String, code: UInt16, _ modifiers: NSEvent.ModifierFlag
     seen.subtitle = window.subtitle
     seen.isEdited = window.isDocumentEdited
     seen.canUndo = window.undoManager?.canUndo ?? false
+    seen.findStatus = window.findStatus
+    seen.disabledButtons = window.buttons.filter { !$0.isEnabled }.map(\.name)
     if let textView = window.textView {
       if textView.textStorage!.length <= 2_000_000 { seen.text = textView.string }
       seen.rows = textView.rows
       seen.cursor = textView.selectedRange().location
+      seen.selection = textView.textStorage!.mutableString.substring(with: textView.selectedRange())
       let cursor = textView.firstRect(
         forCharacterRange: NSRange(location: seen.cursor, length: 0), actualRange: nil)
-      let visible = window.convertToScreen(textView.convert(textView.visibleRect, to: nil))
+      var visible = window.convertToScreen(textView.convert(textView.visibleRect, to: nil))
+      // The find bar covers the top of the text.
+      if let scrollView = textView.enclosingScrollView, scrollView.isFindBarVisible,
+        let bar = scrollView.findBarView
+      {
+        let bottom = window.convertToScreen(bar.convert(bar.bounds, to: nil)).minY
+        visible.size.height = min(visible.maxY, bottom) - visible.minY
+      }
       seen.cursorIsVisible = visible.minY <= cursor.minY && cursor.maxY <= visible.maxY
     }
   }
@@ -435,7 +500,22 @@ func press(_ characters: String, code: UInt16, _ modifiers: NSEvent.ModifierFlag
 }
 
 extension NSWindow {
-  var textView: NSTextView? { contentView?.all.lazy.compactMap { $0 as? NSTextView }.first }
+  /// The one with the file, and not the one that AppKit puts into a text field to edit it.
+  var textView: NSTextView? {
+    contentView?.all.lazy.compactMap { $0 as? NSTextView }.first { !$0.isFieldEditor }
+  }
+  fileprivate var buttons: [NSButton] {
+    contentView?.all.compactMap { $0 as? NSButton }.filter { !$0.isHiddenOrHasHiddenAncestor } ?? []
+  }
+  fileprivate var findStatus: String? {
+    contentView?.all.lazy.compactMap { $0 as? NSTextField }.first {
+      $0.identifier?.rawValue == "find-status" && !$0.isHiddenOrHasHiddenAncestor
+    }?.stringValue
+  }
+}
+
+extension NSButton {
+  fileprivate var name: String { accessibilityLabel() ?? title }
 }
 
 extension NSView {

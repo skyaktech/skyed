@@ -132,10 +132,9 @@ import Testing
     let seen = try skyed.open(
       [file],
       [
-        .see(.window), .type("a"), .press("cmd+shift+s"), .see(.dialog), .choose(path: new.path),
-        .see(.window), .type("b"), .press("cmd+s"), .see(.window),
+        .see(.window), .type("a"), .press("cmd+shift+s"), .seeSuggestion(path: file.path),
+        .choose(path: new.path), .see(.window), .type("b"), .press("cmd+s"), .see(.window),
       ])
-    #expect(seen[1].suggestedFile?.hasSuffix(file.path) == true)
     #expect(seen[2].title == "new.rs")
     #expect(!seen[2].isEdited)
     #expect(try Data(contentsOf: file) == Data("\u{FEFF}text".utf8))
