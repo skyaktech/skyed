@@ -250,7 +250,7 @@ Before you start, your Mac needs macOS 27 and Xcode 27. Check with `sw_vers` and
 
 ### Milestone 6: big files and rough edges
 
-- [ ] **6.1 Big files.**
+- [x] **6.1 Big files.**
   *Done when:* a 100 MB file opens, scrolls, edits and saves within the limits.
 - [ ] **6.2 Long lines.**
   *Done when:* 10 MB of JSON on one line stays responsive.
