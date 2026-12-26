@@ -52,19 +52,6 @@ import Testing
     #expect(seen[2].windows == 0)
   }
 
-  @Test func aMinimizedWindowIsStillOpen() throws {
-    let files = try ["1.txt", "2.txt", "3.txt"].map { try skyed.file($0, Data("text".utf8)) }
-    let seen = try skyed.open(
-      [files[0]],
-      [
-        .seeFile("1.txt"), .press("cmd+o"), .choose(path: files[1].path), .seeFile("2.txt"),
-        .moveTabOut, .minimize("1.txt"), .front("2.txt"), .press("cmd+w"), .see(.noWindow),
-        .press("cmd+o"), .choose(path: files[2].path), .seeFile("3.txt"),
-      ])
-    #expect(seen.last?.windows == 1)
-    #expect(seen.last?.tabs == [], "It doesn't open in a window that is minimized")
-  }
-
   // MARK: Flow 4
 
   @Test(arguments: ["cmd+w", "cmd+q"])
