@@ -80,6 +80,7 @@ final class TextFileTests: XCTestCase {
       "", "\n", "no final newline", "final newline\n", "\r", "\r\n", "a\rb\nc\r\nd", "\n\r\n\r\r",
       "\u{85}\u{2028}\u{2029}\u{B}\u{C}", "\u{FEFF}", "a\u{FEFF}b", "e\u{301} é", "\u{1B}[31mred",
       "\u{FFFD}", "\u{FFFE}\u{FFFF}", "\u{10FFFF}", "😀", "\u{D7FF}\u{E000}", "\u{1}\u{1A}\u{7F}",
+      "\u{4E00}",  // In UTF-16 it starts with a zero byte, so the file almost looks like UTF-32.
     ]
     for encoding in TextEncoding.allCases {
       for text in texts where !(encoding == .utf8 && text.hasPrefix("\u{FEFF}")) {
@@ -149,6 +150,7 @@ final class TextFileTests: XCTestCase {
   func testISO2022IsReadOnly() throws {
     let text = "Hello これは日本語です。\n"
     try assertReadOnly(text.data(using: .iso2022JP)!, shows: text)
+    for code in ["$@", "$B", "$)C"] { try assertReadOnly(Data("Hello \u{1B}\(code)".utf8)) }
   }
 
   func testOldTextWithAFewControlCharactersIsReadOnly() throws {
@@ -224,6 +226,44 @@ final class TextFileTests: XCTestCase {
     assertBinary(Data([0x61, 0, 0x62]))
     // Valid UTF-16, but with a character that doesn't exist.
     assertBinary(Data([0x61, 0, 0x78, 0x03]))
+  }
+
+  // MARK: The edges between text and binary
+
+  func testWhichControlCharactersAreRareInText() throws {
+    let common: [UInt8] = [0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x1B]
+    let letters = Data(repeating: 0x61, count: 17)
+    for byte in UInt8(0)..<0x20 {
+      // É in Windows-1252, so this isn't UTF-8.
+      let data = letters + [0xC9, byte]
+      if common.contains(byte) { try assertReadOnly(data) } else { assertBinary(data) }
+    }
+    try assertReadOnly(letters + [0xC9, 0x20])
+    // One in 20 is the most that text can have.
+    try assertReadOnly(letters + [0x61, 0xC9, 0x01])
+  }
+
+  func testEdgesOfUTF16WithoutByteOrderMark() throws {
+    // There has to be a character in ASCII's range.
+    try assertReadOnly(Data([0x7F, 0]), shows: "\u{7F}")
+    assertBinary(Data([0x80, 0]))
+    // Both byte orders have one.
+    try assertReadOnly(Data([0x61, 0, 0, 0x62]), shows: "a\u{6200}")
+    // If all bytes could be ASCII, half of the characters have to be.
+    try assertReadOnly(Data([0x61, 0, 0x62, 0x63]), shows: "a\u{6362}")
+    assertBinary(Data([0x61, 0, 0x62, 0x63, 0x64, 0x65]))
+    assertBinary(Data([0x61, 0, 0x62, 0x7F, 0x63, 0x7F]))
+    try assertReadOnly(Data([0x61, 0, 0x62, 0x80, 0x63, 0x80]), shows: "a\u{8062}\u{8063}")
+    // Not all of a large file is searched for characters that don't exist.
+    for (count, isBinary) in [((1 << 16) - 1, true), (1 << 16, false)] {
+      let text = String(repeating: "a", count: count) + "\u{378}" + String(repeating: "a", count: 9)
+      let data = text.data(using: .utf16LittleEndian)!
+      if isBinary { assertBinary(data) } else { try assertReadOnly(data, shows: text) }
+    }
+  }
+
+  func testAFileThatOnlyStartsLikeUTF32() {
+    assertBinary(Data([0, 0, 0xFE, 0, 0, 0, 0, 0x61]))
   }
 
   func testBinaryErrorExplainsItself() {

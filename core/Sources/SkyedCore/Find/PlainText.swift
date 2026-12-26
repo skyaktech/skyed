@@ -4,9 +4,15 @@ import Foundation
 /// an accent. `NSString` can search like this too, but it misses some matches and finds
 /// some that aren't there.
 func pattern(forPlainText query: String) -> String {
-  query.map { character in
+  // Letters repeat, and one with many accents takes a millisecond.
+  var known: [[Unicode.Scalar]: String] = [:]
+  return query.map { character in
+    let typed = Array(character.unicodeScalars)
+    if let pattern = known[typed] { return pattern }
     let forms = forms(of: character).map { NSRegularExpression.escapedPattern(for: String($0)) }
-    return forms.count == 1 ? forms[0] : "(?:" + forms.joined(separator: "|") + ")"
+    let pattern = forms.count == 1 ? forms[0] : "(?:" + forms.joined(separator: "|") + ")"
+    known[typed] = pattern
+    return pattern
   }.joined()
 }
 
@@ -17,7 +23,8 @@ private func forms(of character: Character) -> [String.UnicodeScalarView] {
   var forms = [typed]
   for order in orders(of: Array(separate)) {
     // Any number of the marks can be combined with the letter: ệ, ẹ + ^, ê + dot, e + ^ + dot.
-    for count in 1...order.count {
+    // With absurdly many marks, trying every number would freeze Skyed.
+    for count in Array(1...min(order.count, mostMarks)) + [order.count] {
       let combined = String(String.UnicodeScalarView(order[..<count]))
         .precomposedStringWithCanonicalMapping
       let same =
@@ -45,10 +52,13 @@ private let sameCharacters: [String: [Unicode.Scalar]] = {
   return same
 }()
 
+/// No language needs more marks than this in a character, including the letter.
+private let mostMarks = 6
+
 /// Marks in different places, such as above and below the letter, can be stored in any order.
 private func orders(of scalars: [Unicode.Scalar]) -> [[Unicode.Scalar]] {
-  // No language needs more marks than this, and every one multiplies the number of orders.
-  guard scalars.count > 1, scalars.count <= 6 else { return [scalars] }
+  // Every mark multiplies the number of orders.
+  guard scalars.count > 1, scalars.count <= mostMarks else { return [scalars] }
   return scalars.indices.filter { index in
     let place = scalars[index].properties.canonicalCombiningClass
     return index == 0

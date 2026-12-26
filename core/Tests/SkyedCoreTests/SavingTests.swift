@@ -92,6 +92,23 @@ final class SavingTests: XCTestCase {
     XCTAssertEqual(try contents(), "new")
   }
 
+  func testKeepsAttributesThatMayNotBeChanged() throws {
+    try run("/usr/bin/xattr", "-w", "tech.skyak.test", "kept", file.path)
+    try run("/bin/chmod", "+a", "everyone deny writeattr,writeextattr", file.path)
+    let before = try accessList(file)
+    try save()
+    XCTAssertEqual(try contents(), "new")
+    XCTAssertEqual(try accessList(file), before)
+    XCTAssertEqual(try run("/usr/bin/xattr", "-p", "tech.skyak.test", file.path), "kept\n")
+  }
+
+  /// Otherwise the new text would run with the rights of the file's owner.
+  func testDropsSetUserID() throws {
+    try run("/bin/chmod", "4755", file.path)
+    try save()
+    XCTAssertEqual(try run("/usr/bin/stat", "-f", "%Mp%Lp", file.path), "0755\n")
+  }
+
   private func accessList(_ url: URL) throws -> [Substring] {
     try run("/bin/ls", "-le", url.path).split(separator: "\n").dropFirst().map { $0 }
   }
@@ -128,14 +145,17 @@ final class SavingTests: XCTestCase {
 
   /// Files in /tmp belong to the group wheel. Most users aren't in it, so they can't keep it.
   func testGroupThatCannotBeKeptGivesNobodyElseAccess() throws {
-    let other = URL(filePath: "/private/tmp/skyed-\(UUID().uuidString)")
-    try Data("old".utf8).write(to: other)
-    try run("/bin/mv", other.path, file.path)
-    try run("/bin/chmod", "664", file.path)
-    let group = try run("/usr/bin/stat", "-f", "%g", file.path)
-    try save()
-    let kept = try run("/usr/bin/stat", "-f", "%g", file.path) == group
-    XCTAssertEqual(try run("/usr/bin/stat", "-f", "%Lp", file.path), kept ? "664\n" : "604\n")
+    for (mode, without) in [("664", "604"), ("775", "705")] {
+      let other = URL(filePath: "/private/tmp/skyed-\(UUID().uuidString)")
+      try Data("old".utf8).write(to: other)
+      try run("/bin/mv", other.path, file.path)
+      try run("/bin/chmod", mode, file.path)
+      let group = try run("/usr/bin/stat", "-f", "%g", file.path)
+      try save()
+      let kept = try run("/usr/bin/stat", "-f", "%g", file.path) == group
+      XCTAssertEqual(
+        try run("/usr/bin/stat", "-f", "%Lp", file.path), (kept ? mode : without) + "\n")
+    }
   }
 
   func testKeepsExtendedAttributes() throws {
@@ -151,9 +171,15 @@ final class SavingTests: XCTestCase {
     XCTAssertEqual(try contents(), "new")
   }
 
+  func testHiddenFileStaysHidden() throws {
+    try run("/usr/bin/chflags", "hidden", file.path)
+    try save()
+    XCTAssertEqual(try run("/usr/bin/stat", "-f", "%Sf", file.path), "hidden\n")
+  }
+
   func testKeepsCreationDateButNotModificationDate() throws {
     let old = Date(timeIntervalSince1970: 1_000_000_000)
-    let older = old - 1_000
+    let older = old - 1_000.25
     try FileManager.default.setAttributes(
       [.creationDate: older, .modificationDate: old], ofItemAtPath: file.path)
     let start = Date()
@@ -228,6 +254,29 @@ final class SavingTests: XCTestCase {
     XCTAssertEqual(try contents(), "new")
   }
 
+  func testWritesInParts() throws {
+    let data = Data(0..<100)
+    for size in [1, 7, 50, 99, 100, 101] {
+      let handle = try FileHandle(forWritingTo: file)
+      try handle.truncate(atOffset: 0)
+      try write(data, to: handle.fileDescriptor, inPartsOf: size)
+      try handle.close()
+      XCTAssertEqual(try Data(contentsOf: file), data, "\(size)")
+    }
+    XCTAssertThrowsError(try write(data, to: -1)) {
+      XCTAssertEqual($0 as? SaveError, .other(EBADF))
+    }
+  }
+
+  func testNamesWithSpecialCharacters() throws {
+    let special = folder.appending(path: "50% \u{E9}%20#?.txt")
+    XCTAssertEqual(try FileVersion(of: special), .missing)
+    let version = try save(to: special)
+    XCTAssertEqual(try FileVersion(of: special), version)
+    XCTAssertEqual(try contents(special), "new")
+    XCTAssertEqual(try names().count, 2)
+  }
+
   func testNewFileGetsTheUsualPermissions() throws {
     let new = folder.appending(path: "new.txt")
     let usual = folder.appending(path: "usual.txt")
@@ -239,6 +288,45 @@ final class SavingTests: XCTestCase {
       try run("/usr/bin/stat", "-f", "%Sp %u %g", usual.path))
   }
 
+  // MARK: What a save gives back
+
+  /// The descriptors of open files.
+  private func openFiles() -> [Int32] {
+    (0..<getdtablesize()).filter { fcntl($0, F_GETFD) != -1 }
+  }
+
+  /// A program that Skyed starts while it saves must not get to the files.
+  func testOtherProgramsDoNotInheritOpenFiles() throws {
+    let before = openFiles()
+    try TextFile.save("new", as: .utf8, to: file, replacing: FileVersion(of: file)) {
+      let new = openFiles().filter { !before.contains($0) }
+      XCTAssertEqual(new.count, 2)
+      for file in new { XCTAssertEqual(fcntl(file, F_GETFD), FD_CLOEXEC) }
+    }
+  }
+
+  func testManySavesLeakNeitherFilesNorMemory() throws {
+    try run("/bin/chmod", "+a", "everyone allow execute", file.path)
+    func blocksInUse() -> Int {
+      var statistics = malloc_statistics_t()
+      malloc_zone_statistics(nil, &statistics)
+      return Int(statistics.blocks_in_use)
+    }
+    let new = folder.appending(path: "new.txt")
+    func saveBoth() throws {
+      try autoreleasepool {
+        try save(to: file)
+        try save(to: new)
+        try FileManager.default.removeItem(at: new)
+      }
+    }
+    for _ in 0..<20 { try saveBoth() }
+    let (files, blocks) = (openFiles().count, blocksInUse())
+    for _ in 0..<200 { try saveBoth() }
+    XCTAssertLessThan(openFiles().count - files, 100)
+    XCTAssertLessThan(blocksInUse() - blocks, 100)
+  }
+
   // MARK: Saves that fail
 
   /// After every kill the file must hold one complete save, never a part of it.
@@ -247,6 +335,7 @@ final class SavingTests: XCTestCase {
     let complete = ["a", "b"].map { Data(String(repeating: $0, count: size).utf8) }
     try complete[0].write(to: file)
     try run("/bin/chmod", "640", file.path)
+    try run("/bin/chmod", "+a", "everyone allow read,file_inherit", folder.path)
     try run("/usr/bin/xattr", "-w", "tech.skyak.test", "kept", file.path)
     for round in 0..<40 {
       let process = Process()
@@ -264,6 +353,15 @@ final class SavingTests: XCTestCase {
       XCTAssertTrue(complete.contains(try Data(contentsOf: file)), "round \(round)")
       XCTAssertEqual(try run("/usr/bin/stat", "-f", "%Lp", file.path), "640\n")
       XCTAssertEqual(try run("/usr/bin/xattr", "-p", "tech.skyak.test", file.path), "kept\n")
+    }
+    // Nobody else can read the text before the new file has the permissions of the old one.
+    for name in try names() where name != file.lastPathComponent {
+      let mode = try run("/usr/bin/stat", "-f", "%Lp", folder.appending(path: name).path)
+      XCTAssertTrue(["600\n", "640\n"].contains(mode), mode)
+      // The folder's access list may be there only until the first byte of text.
+      if try !Data(contentsOf: folder.appending(path: name)).isEmpty {
+        XCTAssertEqual(try accessList(folder.appending(path: name)), [])
+      }
     }
     // A new file that never got swapped in shows that a kill came in the middle of a save.
     XCTAssertGreaterThan(try names().count, 1)
@@ -296,6 +394,16 @@ final class SavingTests: XCTestCase {
     XCTAssertEqual(try names(in: disk), before)
     try save(to: file)
     XCTAssertEqual(try contents(file), "new")
+
+    // There is room for the text, but not for a second copy of the attributes.
+    let fork = disk.appending(path: "notes.txt/..namedfork/rsrc")
+    try Data(count: 2_500_000).write(to: fork)
+    XCTAssertThrowsError(try save("newer", to: file)) {
+      XCTAssertEqual($0 as? SaveError, .diskFull)
+    }
+    XCTAssertEqual(try contents(file), "new")
+    XCTAssertEqual(try Data(contentsOf: fork).count, 2_500_000)
+    XCTAssertEqual(try names(in: disk), before)
   }
 
   func testReadOnlyFile() throws {
@@ -314,7 +422,9 @@ final class SavingTests: XCTestCase {
 
   func testFileThatMayNotBeReplaced() throws {
     try run("/bin/chmod", "+a", "everyone deny delete", file.path)
-    try assertFails(.readOnly) { try save() }
+    let before = openFiles().count
+    for _ in 0..<100 { try assertFails(.readOnly) { try save() } }
+    XCTAssertLessThan(openFiles().count - before, 50)
     try run("/bin/chmod", "-N", file.path)
   }
 
@@ -323,6 +433,18 @@ final class SavingTests: XCTestCase {
     try assertFails(.readOnly) { try save() }
     try assertFails(.readOnly) { try save(to: folder.appending(path: "new.txt")) }
     try run("/bin/chmod", "755", folder.path)
+  }
+
+  func testSwapThatFails() throws {
+    let version = try FileVersion(of: file)
+    XCTAssertThrowsError(
+      try TextFile.save("new", as: .utf8, to: file, replacing: version) {
+        chmod(folder.path, 0o555)
+      }
+    ) { XCTAssertEqual($0 as? SaveError, .readOnly) }
+    chmod(folder.path, 0o755)
+    XCTAssertEqual(try contents(), "old")
+    XCTAssertEqual(try FileVersion(of: file), version)
   }
 
   func testMissingFolder() throws {
@@ -343,6 +465,9 @@ final class SavingTests: XCTestCase {
     let loop = folder.appending(path: "loop")
     try FileManager.default.createSymbolicLink(at: loop, withDestinationURL: loop)
     try assertFails(.other(ELOOP)) { try save(to: loop) }
+    XCTAssertThrowsError(try FileVersion(of: loop)) {
+      XCTAssertEqual($0 as? SaveError, .other(ELOOP))
+    }
     try assertFails(.other(ELOOP)) {
       _ = try TextFile.save("new", as: .utf8, to: loop, replacing: .missing)
     }
@@ -381,6 +506,19 @@ final class SavingTests: XCTestCase {
     XCTAssertEqual(try contents(), "mine")
   }
 
+  func testEveryPartOfTheVersionCounts() {
+    let version = FileVersion(stat())
+    let changes: [(inout stat) -> Void] = [
+      { $0.st_dev = 1 }, { $0.st_ino = 1 }, { $0.st_size = 1 }, { $0.st_mtimespec.tv_sec = 1 },
+      { $0.st_mtimespec.tv_nsec = 1 },
+    ]
+    for change in changes {
+      var info = stat()
+      change(&info)
+      XCTAssertNotEqual(FileVersion(info), version)
+    }
+  }
+
   func testFileThatChangedDuringTheSave() throws {
     let version = try FileVersion(of: file)
     try assertFails(.changedOnDisk, keeps: "theirs") {
@@ -388,6 +526,15 @@ final class SavingTests: XCTestCase {
         XCTAssertEqual(try? names().count, 2, "The new file isn't there yet.")
         try? Data("theirs".utf8).write(to: file)
       }
+    }
+  }
+
+  func testFileThatChangedWhileItWasLoaded() throws {
+    let loaded = try TextFile(contentsOf: file) { try Data("theirs".utf8).write(to: file) }
+    XCTAssertEqual(loaded.text, "theirs")
+    // It may have read a part of each, so it must ask.
+    try assertFails(.changedOnDisk, keeps: "theirs") {
+      _ = try TextFile.save("mine", as: .utf8, to: file, replacing: loaded.version)
     }
   }
 
@@ -421,6 +568,16 @@ final class SavingTests: XCTestCase {
     try run("/bin/chmod", "600", file.path)
     try TextFile.save("new", as: .utf8, to: file, replacing: version)
     XCTAssertEqual(try contents(), "new")
+  }
+
+  func testErrorCodes() {
+    let expected: [(SaveError, [Int32])] = [
+      (.readOnly, [EACCES, EPERM, EROFS]), (.missingFolder, [ENOENT, ENOTDIR]),
+      (.diskFull, [ENOSPC, EDQUOT]), (.other(EIO), [EIO]),
+    ]
+    for (error, codes) in expected {
+      for code in codes { XCTAssertEqual(SaveError(code), error) }
+    }
   }
 
   func testErrorsExplainThemselves() {

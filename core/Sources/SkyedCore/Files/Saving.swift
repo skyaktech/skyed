@@ -39,7 +39,7 @@ public struct FileVersion: Equatable, Sendable {
 
   private init(identity: [Int]) { self.identity = identity }
 
-  fileprivate init(_ info: stat) {
+  init(_ info: stat) {
     let time = info.st_mtimespec
     identity = [
       Int(info.st_dev), Int(bitPattern: UInt(info.st_ino)), Int(info.st_size), time.tv_sec,
@@ -146,12 +146,12 @@ private func resolve(_ path: String) throws(SaveError) -> String {
   return try resolve(target.hasPrefix("/") ? target : "\(folder)/\(target)")
 }
 
-private func write(_ data: Data, to file: Int32) throws(SaveError) {
+/// macOS can't write 2 GB or more at once, and any write can stop early.
+func write(_ data: Data, to file: Int32, inPartsOf size: Int = 1 << 30) throws(SaveError) {
   var written = 0
   while written < data.count {
-    // macOS can't write 2 GB or more at once.
     let count = data.withUnsafeBytes {
-      Darwin.write(file, $0.baseAddress! + written, min($0.count - written, 1 << 30))
+      Darwin.write(file, $0.baseAddress! + written, min($0.count - written, size))
     }
     try check(Int32(clamping: count))
     written += count

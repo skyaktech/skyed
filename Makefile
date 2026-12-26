@@ -1,4 +1,5 @@
-.PHONY: app bench check format-check lint test test-app test-bench test-cli test-core test-repository testdata
+.PHONY: app bench check format-check fuzz fuzzer lint mutate test test-app test-bench test-cli test-core test-fuzz \
+	test-repository testdata
 
 # Where `make testdata` puts the sample files.
 TESTDATA = testdata
@@ -13,17 +14,22 @@ format-check:
 lint:
 	for file in app/*.sh scripts/*.sh tests/*.sh; do bash -n "$$file" || exit 1; done
 
-test: test-repository test-core test-cli test-bench test-app
+test: test-repository test-core test-fuzz test-cli test-bench test-app
 
 test-repository:
 	./tests/repository_test.sh
 	/usr/bin/python3 tests/testdata_test.py
 	/usr/bin/python3 tests/coverage_test.py
+	/usr/bin/python3 tests/mutate_test.py
 
 # Loads every sample file, so it makes them first.
 test-core: testdata
 	swift test --package-path core --enable-code-coverage --parallel
 	./scripts/check-coverage.py "$$(swift test --package-path core --show-codecov-path)"
+
+# Tries random files for a few seconds only. `make fuzz` does it for an hour.
+test-fuzz: fuzzer
+	/usr/bin/python3 tests/fuzz_test.py $(FUZZER)
 
 test-cli:
 	swift test --package-path cli
@@ -52,3 +58,25 @@ bench:
 	@test -n "$(APP)" || { echo 'usage: make bench APP=<app> [FILE=<file>] [ARGS=<options>]' >&2; exit 2; }
 	swift build --package-path bench -c release --product bench
 	bench/.build/release/bench run "$(APP)" $(if $(FILE),--file "$(FILE)") $(ARGS)
+
+FUZZER = core/.build/fuzz/release/Fuzz
+SECONDS = 3600
+
+# Optimized, as Skyed is. It stops when memory is used wrongly, and it sees which code an input reaches.
+fuzzer:
+	swift build --package-path core -c release --scratch-path core/.build/fuzz --product Fuzz \
+		--sanitize address -Xswiftc -sanitize-coverage=edge,trace-pc-guard
+
+# Feeds random input to loading, saving and find, all three at once. Run it after changing one of them.
+# If it finds a crash, `$(FUZZER) load core/.build/fuzz/load.input` repeats it.
+fuzz: fuzzer
+	@for target in load save find; do \
+		$(FUZZER) $$target core/.build/fuzz/$$target.input $(SECONDS) & pids="$$pids $$!"; \
+	done; \
+	for pid in $$pids; do wait $$pid || failed=1; done; \
+	[ -z "$$failed" ] || { echo "Found a crash. Its input is in core/.build/fuzz." >&2; exit 1; }
+
+# Breaks the loading and saving code in hundreds of ways. Fails if no test notices one of them, unless
+# core/Tests/explained-mutations.txt says why. Run it after changing that code or its tests.
+mutate: testdata
+	./scripts/mutate.py
