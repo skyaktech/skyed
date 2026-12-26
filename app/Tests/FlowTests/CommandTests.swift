@@ -198,10 +198,12 @@ import Testing
   /// the real one start 0.2 seconds later.
   @Test func deletedCopiesAreForgotten() throws {
     let copy = try Skyed()
-    let file = try copy.file("a.txt", Data("a".utf8))
-    _ = try copy.open([file], [.seeFile("a.txt")])
-    try #expect(copy.isRegistered())
-    copy.delete()
+    do {
+      defer { copy.delete() }
+      let file = try copy.file("a.txt", Data("a".utf8))
+      _ = try copy.open([file], [.seeFile("a.txt")])
+      try #expect(copy.isRegistered())
+    }
     try #expect(!copy.isRegistered())
   }
 }

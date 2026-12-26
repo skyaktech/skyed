@@ -26,7 +26,7 @@ Measured on 26 December 2026 with an M4 Max, a 120 Hz screen and macOS 27.0.1:
 | Open another file while Skyed is running | 188 ms | 200 ms |
 | Key press until it shows on screen, any file size | 26 ms | 33 ms |
 | Memory with one 100 KB file open | 38 MB | 120 MB |
-| CPU when idle | 0.04% | 0.5% |
+| CPU when idle | 0.11% | 0.5% |
 | App size on disk | 6.1 MB | 30 MB |
 | Open a 100 MB file, until the first screen is visible | 690 ms | 2 s |
 | Memory with a 100 MB file open | 251 MB | 500 MB |
