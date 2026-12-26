@@ -165,7 +165,8 @@ final class SearchTests: XCTestCase {
       let time = try clock.measure {
         XCTAssertEqual(try Search(query).matches(in: text + "x" + query).count, 1)
       }
-      XCTAssertLessThan(time, .seconds(1), query)
+      // It takes 0.5 seconds at most, but CI's Macs are over three times as slow. The bugs took 7.5 or more.
+      XCTAssertLessThan(time, .seconds(4), query)
     }
   }
 

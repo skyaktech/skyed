@@ -33,7 +33,7 @@ import Testing
   /// Where AppKit first has to look at all text up to a place, every jump takes 100 ms or more. Other
   /// programs can get in the way of a few.
   private func isSmooth(_ seen: Seen) -> Bool {
-    seen.responseMilliseconds.count { $0 > 50 } <= 5
+    seen.responseMilliseconds.count { $0 > Skyed.noticeable } <= 5
   }
 
   @Test func a100MBFileOpensScrollsEditsAndSaves() throws {

@@ -58,6 +58,10 @@ struct Skyed {
   private static let products = Bundle(for: Marker.self).bundleURL.deletingLastPathComponent()
   private final class Marker {}
 
+  /// In milliseconds. Someone would notice a key or a scroll that takes longer. CI's Macs are slower and
+  /// often busy, so there it only catches a window that gets stuck.
+  static let noticeable: Double = ProcessInfo.processInfo.environment["CI"] == nil ? 50 : 200
+
   private static let registry = URL(
     filePath: "/System/Library/Frameworks/CoreServices.framework/Frameworks/"
       + "LaunchServices.framework/Support/lsregister")
