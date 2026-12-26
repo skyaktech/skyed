@@ -31,6 +31,10 @@
 	</array>
 	<key>CFBundleExecutable</key>
 	<string>Skyed</string>
+	<key>CFBundleIconFile</key>
+	<string>Skyed</string>
+	<key>CFBundleIconName</key>
+	<string>Skyed</string>
 	<key>CFBundleIdentifier</key>
 	<string>tech.skyak.skyed</string>
 	<key>CFBundleName</key>

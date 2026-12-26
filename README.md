@@ -1,52 +1,86 @@
+<img src="docs/icon.png" width="128" height="128" alt="">
+
 # Skyed
 
 A small, fast text editor for the Mac: Notepad with syntax highlighting. Open a file, read it, change a few lines, save, close.
 
-**Status:** early. You can build an app that opens, edits and saves text files with syntax highlighting, line numbers, find and replace, tabs, and light and dark themes that follow macOS. [PLAN.md](PLAN.md) has the scope, the steps and the progress.
+- **Highlights** JSON, JavaScript, TypeScript, Rust, Markdown and HTML, in files up to 1 MB
+- **Opens files up to 100 MB**, also with very long lines
+- **Finds and replaces**, including with regular expressions
+- **Opens files from the terminal**, also at a line: `skyed file.rs:42`
+- **Has** tabs, line numbers, and light and dark themes that follow macOS
+- **Is careful with your text:** a file you didn't edit saves back byte for byte the same
+- **Never uses the network**
 
-## Requirements
+There is no autocomplete, AI, Git, project folders or plugins, and that is on purpose. [PLAN.md](PLAN.md) has the full scope.
 
-macOS 27 or newer, on Apple silicon.
+**Status:** everything planned for version 1 works, but there is no download yet. Until then, build it yourself.
 
-## Development
+## How fast it is
+
+Measured on 26 December 2026 with an M4 Max, a 120 Hz screen and macOS 27.0.1:
+
+| What | Skyed | Limit |
+|---|---|---|
+| Start with a 100 KB file, until its text is visible | 439 ms | 400 ms |
+| Open another file while Skyed is running | 208 ms | 200 ms |
+| Key press until it shows on screen, any file size | 21 ms | 33 ms |
+| Memory with one 100 KB file open | 39 MB | 120 MB |
+| CPU when idle | 0.06% | 0.5% |
+| App size on disk | 6.1 MB | 30 MB |
+| Open a 100 MB file, until the first screen is visible | 801 ms | 2 s |
+| Memory with a 100 MB file open | 259 MB | 500 MB |
+
+The limits are Skyed's own, and the first two rows are over them. A macOS service was stuck and kept one core busy that day. A build that started in 271 ms two days earlier took about 400 ms. These two will be measured again before 1.0.
+
+These are medians of 20 launches with 100 KB, 4 with 100 MB, and 3 with 100 key presses each. The files were Rust and JSON, and the slower one counts. Key presses were measured with 100 KB, 1 MB and 100 MB. [bench](bench/README.md) is the tool, and it measures any Mac app.
+
+## Build it
+
+You need:
+
+- A Mac with Apple silicon and macOS 27 or newer
+- [Xcode 27](https://apps.apple.com/app/xcode/id497799835) or newer, from the App Store. The Command Line Tools alone aren't enough.
+
+Open Xcode once and accept its license. If you had the Command Line Tools before Xcode, also run `sudo xcode-select -s /Applications/Xcode.app`.
+
+Then, in Terminal:
 
 ```sh
+git clone https://github.com/skyaktech/skyed.git
+cd skyed
 make app
-ln -s "$PWD/app/.build/Skyed.app/Contents/Helpers/skyed" /opt/homebrew/bin/
 ```
 
-This builds the app and adds the `skyed` command. Any folder in your `PATH` works. The link has to point into the app, so don't copy the command.
+This downloads the parsers for highlighting, about 400 MB, and builds `app/.build/Skyed.app`. On an M4 Max it took a minute, most of it for the download.
+
+To install the app and the `skyed` command, stay in the same folder. `sudo` asks for your password.
+
+```sh
+cp -R app/.build/Skyed.app /Applications/
+sudo mkdir -p /usr/local/bin
+sudo ln -sf /Applications/Skyed.app/Contents/Helpers/skyed /usr/local/bin/skyed
+```
+
+The command has to be a link into the app, so don't copy it.
+
+To update later, quit Skyed and move it from Applications to the Trash. Then run `git pull`, `make app` and the `cp` line again.
+
+## Use it
+
+Open Skyed from Applications, or a file from the terminal:
 
 ```sh
 skyed notes.txt         # Saving creates the file if it doesn't exist yet.
 skyed src/main.rs:42    # Goes to line 42.
 ```
 
-```sh
-make check
-```
+Skyed quits when you close its last window. The menus show what it can do, and the keys for it.
 
-This runs every check. Changes reach `main` only through pull requests, and it must pass before you open one. CI runs the same command, but only when started by hand for now.
+## Contributing
 
-```sh
-make fuzz      # An hour of random input for loading, saving and find.
-make mutate    # Breaks the loading and saving code in hundreds of ways, to see if a test notices.
-```
-
-`make check` only fuzzes for a few seconds, so run these yourself:
-
-- **After a small change to loading, saving or find:** `make fuzz SECONDS=600`, which takes 10 minutes.
-- **Before a release:** `make fuzz`, the full hour. Some bugs take longer than 10 minutes to show up.
-- **After any change to loading or saving:** `make mutate`, about 20 minutes.
-
-[005-tougher-tests.md](docs/decisions/005-tougher-tests.md) explains both.
-
-```sh
-make testdata
-```
-
-This makes the sample files in `testdata/`, about 260 MB. `make check` does it too. It needs Xcode's Python. Git tracks only their checksums, in `testdata/SHA256SUMS`.
+[CONTRIBUTING.md](CONTRIBUTING.md) explains how to report a bug, run the checks and open a pull request.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Skyed includes tree-sitter and its parsers, see [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt).
