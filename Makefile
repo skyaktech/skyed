@@ -21,6 +21,7 @@ test-repository:
 	/usr/bin/python3 tests/testdata_test.py
 	/usr/bin/python3 tests/coverage_test.py
 	/usr/bin/python3 tests/mutate_test.py
+	/usr/bin/python3 tests/project_page_test.py
 
 # Loads every sample file, so it makes them first.
 test-core: testdata

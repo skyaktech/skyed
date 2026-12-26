@@ -263,7 +263,7 @@ Before you start, your Mac needs macOS 27 and Xcode 27. Check with `sw_vers` and
 
 ### Milestone 7: release 1.0
 
-- [ ] **7.1 Project page.** Icon, README with measured numbers, contributing guide, third-party licenses.
+- [x] **7.1 Project page.** Icon, README with measured numbers, contributing guide, third-party licenses.
   *Done when:* someone new can build Skyed from the README alone.
 - [ ] **7.2 Release builds.** CI builds the app from a version tag, signed if you choose to (see below).
   *Done when:* the download opens on a Mac that has never had Skyed.
