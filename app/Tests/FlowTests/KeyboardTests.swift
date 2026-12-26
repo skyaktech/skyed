@@ -109,18 +109,6 @@ import Testing
 
   // MARK: Windows
 
-  @Test func windowsCanBeMinimizedAndComeBack() throws {
-    let file = try skyed.file("notes.txt", Data("text".utf8))
-    let seen = try skyed.open(
-      [file],
-      [
-        .see(.window), .press("cmd+m"), .see(.noWindow), .menu("notes.txt"), .see(.window),
-        .menu("Zoom"), .see(.window),
-      ])
-    #expect(seen[2].title == "notes.txt")
-    #expect(seen[3].width != seen[2].width)
-  }
-
   @Test func tabsCanMoveToAnotherWindowAndBack() throws {
     let files = try ["1.txt", "2.txt"].map { try skyed.file($0, Data($0.utf8)) }
     let seen = try skyed.open(
@@ -131,19 +119,5 @@ import Testing
       ])
     #expect(seen.map(\.windows) == [1, 2, 1])
     #expect(seen[2].tabs.sorted() == ["1.txt", "2.txt"])
-  }
-
-  @Test func mergingLeavesMinimizedWindowsAlone() throws {
-    let files = try ["1.txt", "2.txt", "3.txt"].map { try skyed.file($0, Data($0.utf8)) }
-    let seen = try skyed.open(
-      files,
-      [
-        .seeFile("3.txt"), .menu("Move Tab to New Window"), .see(.window), .minimize("2.txt"),
-        // Nothing is left to merge, so the item is off.
-        .seeFile("3.txt"), .tryMenu("Merge All Windows"), .see(.window),
-        .menu("2.txt"), .see(.window),
-      ])
-    #expect(seen[3].tabs == [])
-    #expect(seen[4].tabs == ["1.txt", "2.txt"])
   }
 }

@@ -48,9 +48,11 @@ app:
 	./app/build.sh
 
 # Each test launches its own copy of the real app, in the background. Some open sample files.
-# The ones with big files and long lines run after the others, because each would slow down the rest.
+# The ones that minimize windows run first, because they fail if the Mac is too busy. The ones with big files
+# and long lines run after the others, because each would slow down the rest.
 test-app: testdata
-	swift test --package-path app --only-use-versions-from-resolved-file --skip 'BigFilesTests|LongLinesTests'
+	swift test --package-path app --only-use-versions-from-resolved-file --filter MinimizeTests
+	swift test --package-path app --only-use-versions-from-resolved-file --skip 'MinimizeTests|BigFilesTests|LongLinesTests'
 	swift test --package-path app --only-use-versions-from-resolved-file --filter BigFilesTests
 	swift test --package-path app --only-use-versions-from-resolved-file --filter LongLinesTests
 
