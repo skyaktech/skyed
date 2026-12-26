@@ -17,7 +17,7 @@ make check
 
 This runs every check: formatting, lint, tests and coverage. The first time, it also makes about 260 MB of sample files in `testdata/`. Its tests open and close small windows in the background.
 
-It must pass on your Mac before you open a pull request, because CI is paused for now. If the formatting of Swift code is wrong, this fixes it:
+It must pass on your Mac before you open a pull request. CI then runs the same command, and has to pass before merging. If the formatting of Swift code is wrong, this fixes it:
 
 ```sh
 swift format --in-place --recursive app bench cli core
