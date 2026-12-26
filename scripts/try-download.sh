@@ -54,8 +54,12 @@ osascript -e 'tell application "System Events" to click button "Done" of window 
 wait $! || true
 echo "ok   - macOS blocks it at first, with the warning that the README describes"
 
-# What Open Anyway in System Settings does. That needs a password, so it can't be clicked here.
-xattr -dr com.apple.quarantine "$app"
+# Open Anyway in System Settings needs a password, so it can't be clicked here. This is what it leaves
+# behind: a mark that says "approved" on the app and its program. All other files keep the old one.
+for file in "$app" "$app/Contents/MacOS/Skyed"; do
+  mark=$(xattr -p com.apple.quarantine "$file")
+  xattr -w com.apple.quarantine "01c1;${mark#*;}" "$file"
+done
 
 echo 'fn main() { println!("Skyed opened me"); }' >~/hello.rs
 "$app/Contents/Helpers/skyed" ~/hello.rs

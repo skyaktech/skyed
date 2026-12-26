@@ -15,10 +15,10 @@ With an account, two things change: `app/build.sh` signs with it, and `scripts/m
 `.github/workflows/release.yml` runs when a tag such as `v1.2.3` is pushed:
 
 1. **Build** the app with the version of the tag, and zip it.
-2. **Open** it on another Mac. GitHub starts every job on a new one, so that Mac has never had Skyed. `scripts/try-download.sh` marks the zip as downloaded, unpacks it as Finder does, and checks that macOS shows the warning. Then it opens a file with the `skyed` command and reads the text in a screenshot. The screenshots are kept with the run.
+2. **Open** it on another Mac. GitHub starts every job on a new one, so that Mac has never had Skyed. `scripts/try-download.sh` marks the zip as downloaded, unpacks it as Finder does, and checks that macOS shows the warning. Then it opens a file with the `skyed` command and reads the text in the window. Screenshots are kept with the run.
 3. **Draft** a release with the zip. Only a person can publish it.
 
-Pull requests that change one of the files involved run the first two steps, although the rest of CI is paused. `make check` can't do this, because your Mac has had Skyed.
+Pull requests that change the workflow or its scripts run the first two steps, although the rest of CI is paused. `make check` can't do this, because your Mac has had Skyed.
 
 - **A zip and not a disk image:** Homebrew takes both, and a zip needs no extra tools.
 - **The tag is the only place with the version.** Nothing can disagree with it, and a release needs no pull request.
@@ -35,4 +35,5 @@ Only CI uses them, so they cost Skyed nothing. Both are from GitHub, have the MI
 
 ## What the test can't check
 
-**Clicking Open Anyway.** It needs a password, so the test removes the mark that macOS puts on downloads. After that, macOS treats the app the same.
+- **Clicking Open Anyway.** It needs a password. The test sets the mark that approved apps have instead.
+- **Whether macOS blocks the `skyed` command.** The command keeps the mark of a download, because only the app gets approved. On GitHub's Macs it runs, but there it also runs before the app is approved. They may be less strict with commands than other Macs, so try the command by hand before publishing.
