@@ -50,6 +50,7 @@ final class TextView: NSTextView {
     view.inlinePredictionType = .no
     view.mathExpressionCompletionType = .no
     view.writingToolsBehavior = .none
+    view.setAccessibilityLabel("Text")
     return (view, layoutManager)
   }
 
@@ -273,6 +274,51 @@ final class TextView: NSTextView {
         at: NSPoint(x: right - number.size(withAttributes: attributes).width, y: top + origin.y),
         withAttributes: attributes)
     }
+  }
+
+  // MARK: VoiceOver
+
+  /// AppKit gives VoiceOver the rows on screen as lines. To number them, it lays out all text before
+  /// the cursor. That takes about 0.1 s here, but in 100 MB Skyed got stuck. So in longer texts,
+  /// VoiceOver gets the lines of the file, with the numbers that are on screen.
+  private static let mostToCountRows = 250_000
+  /// Nobody listens to more than this at once.
+  private static let mostToRead = 10_000
+
+  private var countsRows: Bool { textStorage!.length <= Self.mostToCountRows }
+
+  /// AppKit would look for pictures in all of the text. Right after opening 100 MB that takes a second.
+  override func accessibilityChildren() -> [Any]? { [] }
+
+  // For VoiceOver, the first line is 0.
+
+  override func accessibilityInsertionPointLineNumber() -> Int {
+    countsRows ? super.accessibilityInsertionPointLineNumber() : currentLine - 1
+  }
+
+  override func accessibilityLine(for index: Int) -> Int {
+    guard !countsRows else { return super.accessibilityLine(for: index) }
+    return lines.line(at: min(max(index, 0), textStorage!.length)) - 1
+  }
+
+  override func accessibilityRange(forLine line: Int) -> NSRange {
+    guard !countsRows else { return super.accessibilityRange(forLine: line) }
+    guard line >= 0, let start = lines.start(ofLine: line + 1) else {
+      return NSRange(location: NSNotFound, length: 0)
+    }
+    let length = textStorage!.length
+    let end = lines.start(ofLine: line + 2) ?? length
+    guard end - start > Self.mostToRead else { return NSRange(start..<end) }
+    let cursor = selectedRange().location
+    guard line == currentLine - 1 else {
+      return textStorage!.mutableString.rangeOfComposedCharacterSequences(
+        for: NSRange(location: start, length: Self.mostToRead))
+    }
+    // Of a very long line, only the row with the cursor.
+    var row = NSRange()
+    let glyph = layoutManager!.glyphIndexForCharacter(at: min(cursor, length - 1))
+    layoutManager!.lineFragmentRect(forGlyphAt: glyph, effectiveRange: &row)
+    return layoutManager!.characterRange(forGlyphRange: row, actualGlyphRange: nil)
   }
 
   /// One edit with its own undo.

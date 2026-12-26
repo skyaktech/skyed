@@ -48,6 +48,27 @@ import Testing
     #expect(seen[0].memoryMB < 250, "Opening lays out only what is visible")
   }
 
+  @Test func inputMethodsAndVoiceOverWorkInTheLine() throws {
+    let original = try Self.json()
+    let file = try skyed.file("line.json", original)
+    let units = Array(String(decoding: original, as: UTF8.self).utf16)
+    let middle = units.count / 2
+    let seen = try skyed.open(
+      [file],
+      [
+        .see(.window), .clickText(middle), .press("x"), .compose("に"), .compose("日本"),
+        .insert("日本", replacing: 0), .insert("é", replacing: 1), .hearLine, .press("cmd+s"),
+        .see(.window),
+      ])
+    let expected = units[..<middle] + Array("x日é".utf16) + units[middle...]
+    #expect(try Data(contentsOf: file) == Data(String(decoding: expected, as: UTF16.self).utf8))
+    let line = try #require(seen[1].spokenLine)
+    #expect(line.number == 1)
+    #expect(line.text.contains("é"), "Reads the row with the cursor")
+    #expect(line.text.count < 400)
+    #expect(seen[1].cursorIsVisible)
+  }
+
   @Test func scrollingIsSmoothAndNothingIsLost() throws {
     let original = try Self.json()
     let file = try skyed.file("line.json", original)

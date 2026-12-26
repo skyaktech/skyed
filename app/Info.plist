@@ -43,6 +43,8 @@
 	<string>1</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>27.0</string>
+	<key>NSAutoFillRequiresTextContentTypeForOneTimeCodeOnMac</key>
+	<true/>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>

@@ -16,7 +16,8 @@ let package = Package(
     .target(name: "CutText"),
     // The tests load this into Skyed to press keys and read the window. It isn't part of the app.
     .target(name: "Driver"),
-    .target(name: "DriverLoader", dependencies: ["Driver"]),
+    .target(
+      name: "DriverLoader", dependencies: ["Driver"], linkerSettings: [.linkedFramework("AppKit")]),
     .testTarget(
       name: "FlowTests",
       dependencies: [
