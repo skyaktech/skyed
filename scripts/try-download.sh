@@ -5,10 +5,10 @@
 set -eu
 fail() { echo "FAIL - $1" >&2; exit 1; }
 [ "${GITHUB_ACTIONS:-}" = true ] || fail "this only runs on GitHub Actions"
-here=$(cd "$(dirname "$0")" && pwd)
 screenshots=$2
 mkdir -p "$screenshots"
 app=/Applications/Skyed.app
+
 # Everything that can be read in the front window of a process.
 texts() {
   osascript - "$1" <<'END'
