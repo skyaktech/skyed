@@ -14,7 +14,7 @@ A small, fast text editor for the Mac: Notepad with syntax highlighting. Open a 
 
 There is no autocomplete, AI, Git, project folders or plugins, and that is on purpose. [PLAN.md](PLAN.md) has the full scope.
 
-**Status:** everything planned for version 1 works, but there is no download yet. Until then, build it yourself.
+**Status:** everything planned for version 1 works. Until the first release is out, [build it yourself](#build-it).
 
 ## How fast it is
 
@@ -34,6 +34,20 @@ Measured on 26 December 2026 with an M4 Max, a 120 Hz screen and macOS 27.0.1:
 The limits are Skyed's own, and the first two rows are over them. A macOS service was stuck and kept one core busy that day. A build that started in 271 ms two days earlier took about 400 ms. These two will be measured again before 1.0.
 
 These are medians of 20 launches with 100 KB, 4 with 100 MB, and 3 with 100 key presses each. The files were Rust and JSON, and the slower one counts. Key presses were measured with 100 KB, 1 MB and 100 MB. [bench](bench/README.md) is the tool, and it measures any Mac app.
+
+## Download it
+
+You need a Mac with Apple silicon and macOS 27 or newer.
+
+1. Download the `Skyed-` zip of the newest version from [Releases](https://github.com/skyaktech/skyed/releases). Open it, and move Skyed to Applications.
+2. Open Skyed. macOS asks once whether you are sure, so click Open. Apple has checked every release for malware.
+
+For the `skyed` command, run this in Terminal. `sudo` asks for your password.
+
+```sh
+sudo mkdir -p /usr/local/bin
+sudo ln -sf /Applications/Skyed.app/Contents/Helpers/skyed /usr/local/bin/skyed
+```
 
 ## Build it
 

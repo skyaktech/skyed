@@ -56,6 +56,29 @@ Some checks take too long for `make check`, so run them yourself:
 
 The icon is `app/Skyed.icon`, which opens in Icon Composer. That app comes with Xcode. If you change the icon, export `docs/icon.png` again, at 128 pt and 2x.
 
+## Make a release
+
+For maintainers. The version is three numbers, such as 1.2.3.
+
+1. On an up-to-date `main`, run `make check` and `make fuzz`.
+2. Run `make release VERSION=1.2.3`. It builds and signs the app, waits until Apple has checked it, and uploads it as a draft to the [Releases](https://github.com/skyaktech/skyed/releases) page.
+3. CI opens the draft's download on a Mac that has never had Skyed. Wait until that [passes](https://github.com/skyaktech/skyed/actions/workflows/try-download.yml).
+4. Download the zip from the draft with a browser, try the app and the `skyed` command, and publish the draft. GitHub then makes the tag. If something is wrong, delete the draft and start again.
+
+The app gets its version from the command, so there is no file to change.
+
+**Once on every Mac that makes releases:**
+
+1. Install a Developer ID Application certificate with its private key. `security find-identity -v -p codesigning` has to list it.
+2. Install [GitHub's command](https://cli.github.com), and run `gh auth login`.
+3. Make an app-specific password for the Apple Account at [account.apple.com](https://account.apple.com), and save it in the keychain. This asks for that password:
+
+   ```sh
+   xcrun notarytool store-credentials skyed --apple-id <account> --team-id <team ID>
+   ```
+
+[007-releases.md](docs/decisions/007-releases.md) explains the choices.
+
 ## Pull requests
 
 Keep them small, with one change each. Say what changed and why, and include the output of `make check`. Changes reach `main` only through pull requests. By contributing, you agree that your work is under the [MIT license](LICENSE).

@@ -1,4 +1,4 @@
-.PHONY: app bench check format-check fuzz fuzzer lint mutate test test-app test-bench test-cli test-core test-fuzz \
+.PHONY: app bench check download format-check fuzz fuzzer lint mutate release test test-app test-bench test-cli test-core test-fuzz \
 	test-repository testdata
 
 # Where `make testdata` puts the sample files.
@@ -22,6 +22,7 @@ test-repository:
 	/usr/bin/python3 tests/coverage_test.py
 	/usr/bin/python3 tests/mutate_test.py
 	/usr/bin/python3 tests/project_page_test.py
+	/usr/bin/python3 tests/release_test.py
 
 # Loads every sample file, so it makes them first.
 test-core: testdata
@@ -46,6 +47,16 @@ test-bench:
 # Builds app/.build/Skyed.app.
 app:
 	./app/build.sh
+
+# make download VERSION=1.2.3
+# Builds app/.build/Skyed-1.2.3.zip, but not signed.
+download:
+	./scripts/make-download.sh "$(VERSION)"
+
+# make release VERSION=1.2.3
+# Uploads a signed download as a draft. Only for maintainers, see CONTRIBUTING.md.
+release:
+	./scripts/draft-release.sh "$(VERSION)"
 
 # Each test launches its own copy of the real app, in the background. Some open sample files.
 # The ones with big files and long lines run after the others, because each would slow down the rest.
