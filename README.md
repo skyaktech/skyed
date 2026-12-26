@@ -33,7 +33,13 @@ make fuzz      # An hour of random input for loading, saving and find.
 make mutate    # Breaks the loading and saving code in hundreds of ways, to see if a test notices.
 ```
 
-Run these after changing that code. `make check` only fuzzes for a few seconds. [005-tougher-tests.md](docs/decisions/005-tougher-tests.md) explains both.
+`make check` only fuzzes for a few seconds, so run these yourself:
+
+- **After a small change to loading, saving or find:** `make fuzz SECONDS=600`, which takes 10 minutes.
+- **Before a release:** `make fuzz`, the full hour. Some bugs take longer than 10 minutes to show up.
+- **After any change to loading or saving:** `make mutate`, about 20 minutes.
+
+[005-tougher-tests.md](docs/decisions/005-tougher-tests.md) explains both.
 
 ```sh
 make testdata
