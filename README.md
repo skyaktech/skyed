@@ -14,7 +14,7 @@ A small, fast text editor for the Mac: Notepad with syntax highlighting. Open a 
 
 There is no autocomplete, AI, Git, project folders or plugins, and that is on purpose. [PLAN.md](PLAN.md) has the full scope.
 
-**Status:** everything planned for version 1 works. Until the first release is out, [build it yourself](#build-it).
+**Status:** version 1.0 is out, with everything that was planned for it.
 
 ## How fast it is
 

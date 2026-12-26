@@ -29,15 +29,9 @@ Before Homebrew replaces or removes Skyed, it asks Skyed to quit. If something i
 
 macOS may ask first whether the terminal may control Skyed. If the answer is no, Skyed never hears that it should quit, so it asks nothing. Homebrew replaces the app anyway, and the old Skyed keeps running with its text.
 
-## What the tests can't check
+## Tried with 1.0.0
 
-Until a version is published, these have only run with stand-ins:
-
-- Homebrew getting the tap and the zip from GitHub
-- `make tap` with the real tap
-- `try-homebrew.yml`, which GitHub only starts once it is on `main`
-
-`make tap` does all of it for the first release, so 1.0 isn't finished until `try-homebrew.yml` passes.
+On 26 December 2026, `make tap` put the first published version in the real tap. [`try-homebrew.yml`](https://github.com/skyaktech/skyed/actions/runs/52001725894) then installed it from GitHub on a clean Mac, replaced it while text was unsaved, and removed it. Before that, these had only run with stand-ins.
 
 ## Cost
 
