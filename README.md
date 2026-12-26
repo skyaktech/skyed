@@ -39,15 +39,25 @@ These are medians of 20 launches with 100 KB, 4 with 100 MB, and 3 with 100 key 
 
 You need a Mac with Apple silicon and macOS 27 or newer.
 
+**With [Homebrew](https://brew.sh)**, this installs the app and the `skyed` command:
+
+```sh
+brew install skyaktech/tap/skyed
+```
+
+macOS asks once whether you are sure, so click Open. If you installed Skyed in another way before, first move it from Applications to the Trash. `brew upgrade` gets new versions. It restarts Skyed, which first asks about unsaved changes, so save your work before.
+
+**Without Homebrew:**
+
 1. Download the `Skyed-` zip of the newest version from [Releases](https://github.com/skyaktech/skyed/releases). Open it, and move Skyed to Applications.
 2. Open Skyed. macOS asks once whether you are sure, so click Open. Apple has checked every release for malware.
 
-For the `skyed` command, run this in Terminal. `sudo` asks for your password.
+3. For the `skyed` command, run this in Terminal. `sudo` asks for your password.
 
-```sh
-sudo mkdir -p /usr/local/bin
-sudo ln -sf /Applications/Skyed.app/Contents/Helpers/skyed /usr/local/bin/skyed
-```
+   ```sh
+   sudo mkdir -p /usr/local/bin
+   sudo ln -sf /Applications/Skyed.app/Contents/Helpers/skyed /usr/local/bin/skyed
+   ```
 
 ## Build it
 

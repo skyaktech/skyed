@@ -1,0 +1,30 @@
+name: Try Homebrew
+
+# Installs a published version with Homebrew, on a Mac that has never had Skyed. `make tap` starts this.
+# Drafts are tried in try-download.yml.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The version that Homebrew should install, such as 1.2.3
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  install: # Every job gets a new Mac, so this one has never had Skyed.
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: ./scripts/try-homebrew.sh screenshots "$VERSION"
+        env:
+          VERSION: ${{ inputs.version }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: screenshots
+          path: screenshots
