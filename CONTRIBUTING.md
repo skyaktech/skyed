@@ -56,6 +56,17 @@ Some checks take too long for `make check`, so run them yourself:
 
 The icon is `app/Skyed.icon`, which opens in Icon Composer. That app comes with Xcode. If you change the icon, export `docs/icon.png` again, at 128 pt and 2x.
 
+## Make a release
+
+For maintainers. The version is three numbers, such as 1.2.3.
+
+1. On an up-to-date `main`, run `make check` and `make fuzz`.
+2. Push a tag with a `v` before the version: `git tag v1.2.3 && git push origin v1.2.3`.
+3. CI builds the download and opens it on a Mac that has never had Skyed. After about 10 minutes, a draft is on the [Releases](https://github.com/skyaktech/skyed/releases) page.
+4. Download the zip from the draft, try it, and publish the draft.
+
+The app gets its version from the tag, so there is no file to change. `make release VERSION=1.2.3` builds the same zip on your Mac. [007-releases.md](docs/decisions/007-releases.md) explains the choices.
+
 ## Pull requests
 
 Keep them small, with one change each. Say what changed and why, and include the output of `make check`. Changes reach `main` only through pull requests. By contributing, you agree that your work is under the [MIT license](LICENSE).
