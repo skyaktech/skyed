@@ -74,7 +74,8 @@ struct Skyed {
   func open(_ files: [URL], _ steps: [Step], within limit: TimeInterval = 60) throws -> [Seen] {
     try run(steps, within: limit) {
       let result = try Self.run(
-        URL(filePath: "/usr/bin/open"), ["-g", "-n", "-a", app.path] + files.map(\.path),
+        URL(filePath: "/usr/bin/open"),
+        ["-g", "-n", "-a", app.path] + files.map(\.path),
         in: folder)
       #expect(result == Finished())
     }
@@ -103,7 +104,7 @@ struct Skyed {
     let looks = steps.count {
       switch $0 {
       case .see, .seeFile, .seeSuggestion, .seeFind, .watch, .watchSearch, .watchScroll,
-        .watchKeys, .watchSave, .settle, .seeTexts:
+        .watchKeys, .watchSave, .settle, .seeTexts, .seeElements, .hearLine:
         true
       default: false
       }

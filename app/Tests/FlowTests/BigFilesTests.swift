@@ -65,6 +65,25 @@ import Testing
     #expect(seen[5].responseMilliseconds.max()! < 3000, "\(seen[5].responseMilliseconds)")
   }
 
+  /// To number the rows, AppKit would lay out all text before the cursor.
+  @Test func voiceOverReadsLinesOfA100MBFile() throws {
+    let original = try Self.json()
+    let file = try skyed.file("big.json", original)
+    let seen = try open(
+      file,
+      [
+        .see(.window), .hearLine, .clickText(50_000_000), .hearLine, .press("cmd+down"),
+        .type("x"), .hearLine, .settle,
+      ])
+    let lines = original.count { $0 == 10 } + 1
+    #expect(seen[1].spokenLine == SpokenLine(number: 1, text: "[\n"))
+    #expect((2..<lines).contains(seen[2].spokenLine!.number))
+    #expect(seen[3].spokenLine == SpokenLine(number: lines, text: "x"))
+    let times = seen[1...3].flatMap(\.responseMilliseconds)
+    #expect(times.max()! < 1000, "\(times)")
+    #expect(seen[4].memoryMB < Self.memoryLimitMB)
+  }
+
   /// Skyed checks the fonts of the whole text after opening it. That must not slow down the keys.
   @Test func typingRightAfterOpening100MBIsNotSlow() throws {
     let file = try skyed.file("big.json", Self.json())

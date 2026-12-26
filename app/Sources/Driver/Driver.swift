@@ -109,6 +109,10 @@ extension NSWindow {
   @objc fileprivate var isFrontWindow: Bool { NSApp.frontWindow === self }
 }
 
+extension NSView {
+  @objc fileprivate var canGetFocus: Bool { acceptsFirstResponder && !isHiddenOrHasHiddenAncestor }
+}
+
 extension NSPasteboard {
   @objc fileprivate class var forTests: NSPasteboard { testPasteboard }
 }
@@ -116,7 +120,8 @@ nonisolated(unsafe) private let testPasteboard = NSPasteboard.withUniqueName()
 
 public enum Step: Codable, Sendable {
   case type(String)
-  /// A key with modifiers, such as "cmd+shift+s", "delete", "return" or "left".
+  /// A key with modifiers, such as "cmd+shift+s", "delete", "return" or "left". With "hold+" before
+  /// it, macOS sends it again because the key is still down.
   case press(String)
   /// Waits until Skyed shows this, then notes everything it shows.
   case see(Expected)
@@ -185,6 +190,24 @@ public enum Step: Codable, Sendable {
   /// Waits until what Skyed has drawn is dark or light, then notes everything it shows, with the
   /// contrast of all text.
   case seeTexts(dark: Bool)
+  /// Chooses an item in the menu bar, which macOS lets people do with the keyboard too.
+  case menu(String)
+  /// The same, but if the item is off, this does nothing.
+  case tryMenu(String)
+  /// Replaces this many UTF-16 units before the cursor. Holding down a key and picking an accent
+  /// does that, and so do some input methods. With 0, this ends what `compose` started.
+  case insert(String, replacing: Int)
+  /// Turns on "Keyboard navigation" of System Settings, but only for Skyed. It is off unless someone
+  /// turns it on.
+  case navigateWithKeyboard
+  /// Waits until this has the focus: the label of a field, the title of a button, or "Text".
+  case seeFocus(String)
+  /// Notes everything Skyed shows, and what VoiceOver finds in the window or the sheet on top.
+  case seeElements
+  /// Notes everything Skyed shows, and the line that VoiceOver reads after the cursor has moved.
+  case hearLine
+  /// Waits until Skyed has told VoiceOver to say this.
+  case hear(String)
   /// Waits until Skyed has quit by itself. Only as the last step.
   case quit
 
@@ -207,6 +230,9 @@ public struct Seen: Codable, Equatable, Sendable {
   /// How many UTF-16 units are before the cursor.
   public var cursor = 0
   public var cursorIsVisible = false
+  /// Whether input methods are told the place where the character after the cursor is drawn.
+  public var cursorIsAtItsCharacter = false
+  public var width = 0.0
   public var selection = ""
   /// What the find bar says. Nil if there is no find bar.
   public var findStatus: String?
@@ -217,6 +243,8 @@ public struct Seen: Codable, Equatable, Sendable {
   /// The button that Return presses. Alerts ignore the Return key of the driver.
   public var defaultButton: String?
   public var defaultButtonIsEnabled = false
+  /// The buttons in the alert that no key presses.
+  public var buttonsWithoutKey: [String] = []
   /// The folder and name that the Save dialog suggests.
   public var suggestedFile: String?
   /// Characters that had a wrong color for a moment while the driver was watching.
@@ -228,8 +256,13 @@ public struct Seen: Codable, Equatable, Sendable {
   public var responseMilliseconds: [Double] = []
   /// "Memory" in Activity Monitor.
   public var memoryMB = 0.0
+  /// What the next key goes to: the label of a field, the title of a button, or "Text".
+  public var focus: String?
   /// All text in the window, and how well it can be read.
   public var texts: [ShownText] = []
+  /// What VoiceOver finds.
+  public var elements: [Element] = []
+  public var spokenLine: SpokenLine?
 }
 
 extension Seen {
@@ -377,11 +410,60 @@ private func run(_ step: Step) throws -> Seen? {
     }
     seen.texts = try onMain { NSApp.keyWindow!.texts }
     return seen
+  case .menu(let title):
+    try waitFor("the menu item \(title)") { chooseMenuItem(title) ? true : nil }
+  case .tryMenu(let title): try onMain { _ = chooseMenuItem(title) }
+  case .insert(let text, let count):
+    try onMain {
+      let textView = NSApp.keyWindow?.firstResponder as? NSTextView
+      let cursor = textView?.selectedRange().location ?? 0
+      let old =
+        count == 0
+        ? NSRange(location: NSNotFound, length: 0)
+        : NSRange(location: cursor - count, length: count)
+      textView?.insertText(text, replacementRange: old)
+    }
+  case .navigateWithKeyboard:
+    replace(
+      #selector(getter: NSView.canBecomeKeyView), of: NSView.self,
+      with: #selector(getter: NSView.canGetFocus))
+  case .seeFocus(let name):
+    try waitFor("the focus on \(name)") { NSApp.keyWindow?.focus == name ? true : nil }
+  case .seeElements:
+    let (title, seen) = try titleAndWindow()
+    var new = seen
+    new.elements = try onMain { try VoiceOver.elements(inWindow: title) }
+    return new
+  case .hearLine:
+    var (title, seen) = try titleAndWindow()
+    let start = CACurrentMediaTime()
+    seen.spokenLine = try onMain { try VoiceOver.lineWithCursor(inWindow: title) }
+    return seen.with([(CACurrentMediaTime() - start) * 1000])
+  case .hear(let text):
+    try waitFor("“\(text)”") { VoiceOver.announcements.contains(text) ? true : nil }
   case .quit:
     // Quitting ends this thread too.
     try waitFor("Skyed to quit") { nil as Bool? }
   }
   return nil
+}
+
+@MainActor private func chooseMenuItem(_ title: String) -> Bool {
+  for menu in NSApp.mainMenu!.items.compactMap(\.submenu) {
+    menu.update()
+    let index = menu.indexOfItem(withTitle: title)
+    guard index >= 0, menu.item(at: index)!.isEnabled else { continue }
+    menu.performActionForItem(at: index)
+    return true
+  }
+  return false
+}
+
+private func titleAndWindow() throws -> (String, Seen) {
+  try waitFor("a window") {
+    let seen = look(for: .window) ?? look(for: .alert)
+    return seen.map { ($0.title, $0) }
+  }
 }
 
 @MainActor private func scroll(_ distance: Double) {
@@ -517,6 +599,7 @@ private func key(_ name: String) -> (String, UInt16) {
   case "tab": ("\t", 48)
   case "backtab": ("\u{19}", 48)  // What a keyboard sends for Tab with Shift.
   case "escape": ("\u{1B}", 53)
+  case "space": (" ", 49)
   case "left": ("\u{F702}", 123)
   case "right": ("\u{F703}", 124)
   case "down": ("\u{F701}", 125)
@@ -527,22 +610,28 @@ private func key(_ name: String) -> (String, UInt16) {
 
 private func press(_ keys: String) throws {
   var parts = keys.components(separatedBy: "+")
+  let isRepeat = parts.first == "hold"
+  if isRepeat { parts.removeFirst() }
   let (characters, code) = key(parts.removeLast())
   let modifiers = parts.reduce(into: NSEvent.ModifierFlags()) {
     $0.formUnion(["cmd": .command, "shift": .shift, "alt": .option, "ctrl": .control][$1]!)
   }
   try press(
-    modifiers.contains(.shift) ? characters.uppercased() : characters, code: code, modifiers)
+    modifiers.contains(.shift) ? characters.uppercased() : characters, code: code, modifiers,
+    isRepeat: isRepeat)
 }
 
-func press(_ characters: String, code: UInt16, _ modifiers: NSEvent.ModifierFlags) throws {
+func press(
+  _ characters: String, code: UInt16, _ modifiers: NSEvent.ModifierFlags, isRepeat: Bool = false
+) throws {
   try onMain {
     for type in [NSEvent.EventType.keyDown, .keyUp] {
       let event = NSEvent.keyEvent(
         with: type, location: .zero, modifierFlags: modifiers,
         timestamp: ProcessInfo.processInfo.systemUptime,
         windowNumber: NSApp.keyWindow?.windowNumber ?? 0, context: nil, characters: characters,
-        charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)!
+        charactersIgnoringModifiers: characters, isARepeat: isRepeat && type == .keyDown,
+        keyCode: code)!
       // The front window goes first, then the menu. NSApplication only passes on keys for the menu
       // while Skyed is in the background.
       // Those with an arrow aren't in the menu.
@@ -591,15 +680,20 @@ func press(_ characters: String, code: UInt16, _ modifiers: NSEvent.ModifierFlag
   }
 
   var seen = Seen(windows: windows.count, alert: alert?.text, memoryMB: memoryMB())
+  seen.focus = NSApp.keyWindow?.focus
   let defaultButton = alert?.buttons.first?.window?.defaultButtonCell
   seen.defaultButton = defaultButton?.title
   seen.defaultButtonIsEnabled = defaultButton?.isEnabled ?? false
+  seen.buttonsWithoutKey =
+    alert?.buttons.filter { $0.keyEquivalent.isEmpty && $0.cell !== defaultButton }.map(\.title)
+    ?? []
   if let dialog, !(dialog is NSOpenPanel), let folder = dialog.directoryURL {
     seen.suggestedFile = folder.appending(path: dialog.nameFieldStringValue).path
   }
   if let window = windows.first {
     seen.title = window.title
     seen.subtitle = window.subtitle
+    seen.width = window.frame.width
     seen.isEdited = window.isDocumentEdited
     seen.tabs = window.tabbedWindows?.map(\.title) ?? []
     seen.canUndo = window.undoManager?.canUndo ?? false
@@ -620,7 +714,10 @@ func press(_ characters: String, code: UInt16, _ modifiers: NSEvent.ModifierFlag
         let bottom = window.convertToScreen(bar.convert(bar.bounds, to: nil)).minY
         visible.size.height = min(visible.maxY, bottom) - visible.minY
       }
-      seen.cursorIsVisible = visible.minY <= cursor.minY && cursor.maxY <= visible.maxY
+      seen.cursorIsAtItsCharacter = textView.isDrawn(at: cursor, characterAt: seen.cursor)
+      visible.origin.x += textView.textContainerOrigin.x  // The line numbers are before the text.
+      seen.cursorIsVisible =
+        visible.minY <= cursor.minY && cursor.maxY <= visible.maxY && visible.minX <= cursor.minX
     }
   }
   return seen
@@ -631,6 +728,13 @@ extension NSWindow {
   var textView: NSTextView? {
     contentView?.all.lazy.compactMap { $0 as? NSTextView }.first { !$0.isFieldEditor }
   }
+  fileprivate var focus: String? {
+    // While a text field has the focus, AppKit puts a text view into it.
+    let editor = firstResponder as? NSTextView
+    let view =
+      editor?.isFieldEditor == true ? editor?.delegate as? NSView : firstResponder as? NSView
+    return (view as? NSButton)?.name ?? view?.accessibilityLabel()
+  }
   fileprivate var buttons: [NSButton] {
     contentView?.all.compactMap { $0 as? NSButton }.filter { !$0.isHiddenOrHasHiddenAncestor } ?? []
   }
@@ -638,6 +742,18 @@ extension NSWindow {
     contentView?.all.lazy.compactMap { $0 as? NSTextField }.first {
       $0.identifier?.rawValue == "find-status" && !$0.isHiddenOrHasHiddenAncestor
     }?.stringValue
+  }
+}
+
+extension NSTextView {
+  fileprivate func isDrawn(at place: NSRect, characterAt index: Int) -> Bool {
+    guard let layoutManager, index < textStorage!.length else { return false }
+    let glyph = layoutManager.glyphIndexForCharacter(at: index)
+    var rect = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+    rect.origin.x += layoutManager.location(forGlyphAt: glyph).x + textContainerOrigin.x
+    rect.origin.y += textContainerOrigin.y
+    let onScreen = window!.convertToScreen(convert(rect, to: nil))
+    return abs(onScreen.minX - place.minX) < 1 && abs(onScreen.midY - place.midY) < 2
   }
 }
 

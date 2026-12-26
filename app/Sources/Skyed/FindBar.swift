@@ -12,6 +12,22 @@ import SkyedCore
   private let matchCase = NSButton()
   private let isRegex = NSButton()
 
+  /// What the bar says. VoiceOver says it too, because the focus stays where it is.
+  private var message = "" {
+    didSet {
+      status.stringValue = message
+      if !message.isEmpty, message != Self.searching { announce(message) }
+    }
+  }
+  private func announce(_ text: String) {
+    guard let window = scrollView.window else { return }
+    NSAccessibility.post(
+      element: window, notification: .announcementRequested,
+      userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+  }
+  /// Most searches are done before VoiceOver could say this.
+  private static let searching = "Searching…"
+
   /// Nil if the text or the query has changed since the last search.
   private var matches: [Range<Int>]?
   /// The search that is running.
@@ -38,8 +54,6 @@ import SkyedCore
       // Or the fields and the text would share their undo history. Now it is only the text's.
       field.cell?.allowsUndo = false
     }
-    queryField.nextKeyView = replacementField
-    replacementField.nextKeyView = queryField
     status.identifier = NSUserInterfaceItemIdentifier("find-status")
     status.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
     status.textColor = Theme.secondary
@@ -66,14 +80,20 @@ import SkyedCore
       button("Replace All", "Replace All", #selector(replaceAll)),
     ]
     for button in replaceButtons { button.isEnabled = textView.isEditable }
+    let findButtons = [
+      matchCase, isRegex, button("‹", "Find Previous", #selector(findPrevious)),
+      button("›", "Find Next", #selector(findNext)), button("Done", "Done", #selector(close)),
+    ]
+    // The order for Tab. It skips the buttons, unless "Keyboard navigation" is on in System Settings.
+    let controls = [queryField, replacementField] + findButtons + replaceButtons
+    for (control, next) in zip(controls, controls.dropFirst() + [queryField]) {
+      control.nextKeyView = next
+    }
 
     let grid = NSGridView(views: [
       [
         queryField,
-        NSStackView(views: [
-          matchCase, isRegex, button("‹", "Find Previous", #selector(findPrevious)),
-          button("›", "Find Next", #selector(findNext)), button("Done", "Done", #selector(close)),
-        ]),
+        NSStackView(views: findButtons),
       ],
       [replacementField, NSStackView(views: replaceButtons)],
       [status],
@@ -89,7 +109,8 @@ import SkyedCore
     status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     grid.translatesAutoresizingMaskIntoConstraints = false
 
-    let view = NSView()
+    let view = BarView()
+    view.cancel = { [weak self] in self?.close() }
     view.addSubview(grid)
     NSLayoutConstraint.activate([
       grid.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 8),
@@ -101,6 +122,12 @@ import SkyedCore
     return view
   }
 
+  /// Gets the Escape key from its buttons.
+  private final class BarView: NSView {
+    var cancel: (() -> Void)?
+    override func cancelOperation(_: Any?) { cancel?() }
+  }
+
   // MARK: Showing
 
   func show() {
@@ -108,10 +135,16 @@ import SkyedCore
     queryField.selectText(nil)
   }
 
+  /// Whether one of its fields or buttons has the focus.
+  var hasFocus: Bool {
+    guard let view = textView.window?.firstResponder as? NSView else { return false }
+    return scrollView.findBarView.map(view.isDescendant(of:)) ?? false
+  }
+
   @objc func close() {
     stop()
     matches = nil  // There can be millions.
-    status.stringValue = ""
+    message = ""
     setVisible(false)
     textView.window?.makeFirstResponder(textView)
   }
@@ -139,7 +172,7 @@ import SkyedCore
     guard (notification.object as! NSTextStorage).editedMask.contains(.editedCharacters) else {
       return
     }
-    status.stringValue = search == nil ? "" : "Stopped"
+    message = search == nil ? "" : "Stopped"
     matches = nil
     stop()
   }
@@ -166,6 +199,17 @@ import SkyedCore
     /// The first one that starts here or later.
     case from(Int)
     case next, previous
+  }
+
+  var matchesCase: Bool { matchCase.state == .on }
+  var usesRegex: Bool { isRegex.state == .on }
+  func toggleCase() { toggle(matchCase) }
+  func toggleRegex() { toggle(isRegex) }
+
+  /// For the shortcuts, because the button they press doesn't have the focus.
+  private func toggle(_ button: NSButton) {
+    button.performClick(nil)
+    announce("\(button.toolTip!) \(button.state == .on ? "on" : "off")")
   }
 
   @objc private func queryChanged() {
@@ -197,7 +241,7 @@ import SkyedCore
       if Cursor(textView) == cursor {
         select(place, in: $0)
       } else {
-        status.stringValue = "\($0.count) found"
+        message = "\($0.count) found"
       }
     }
   }
@@ -216,7 +260,7 @@ import SkyedCore
 
   private func select(_ place: Place, in matches: [Range<Int>]) {
     guard !matches.isEmpty else {
-      status.stringValue = queryField.stringValue.isEmpty ? "" : "Not found"
+      message = queryField.stringValue.isEmpty ? "" : "Not found"
       return
     }
     let selection = Range(textView.selectedRange())!
@@ -232,7 +276,7 @@ import SkyedCore
     let match = NSRange(matches[index])
     textView.setSelectedRange(match)
     textView.scrollRangeToVisible(match)
-    status.stringValue = "\(index + 1) of \(matches.count)"
+    message = "\(index + 1) of \(matches.count)"
   }
 
   /// The number of matches if there is none. There can be millions, so it doesn't look at each.
@@ -260,7 +304,7 @@ import SkyedCore
       try $0.replacement(for: selection, in: $1, with: replacement)
     } then: { [self] new in
       guard Cursor(textView) == cursor else {
-        status.stringValue = "Stopped"
+        message = "Stopped"
         return
       }
       guard let new else { return find(.from(selection.lowerBound)) }
@@ -271,14 +315,14 @@ import SkyedCore
     }
   }
 
-  @objc private func replaceAll() {
+  @objc func replaceAll() {
     textView.finishInput()
     let replacement = replacement
     run {
       try $0.replaceAll(in: $1, with: replacement)
     } then: { [self] all in
       if let all { textView.replace(all.range, with: all.text) }
-      status.stringValue = all.map { "Replaced \($0.count)" } ?? "Not found"
+      message = all.map { "Replaced \($0.count)" } ?? "Not found"
     }
   }
 
@@ -292,9 +336,9 @@ import SkyedCore
     stop()
     do {
       let query = try Search(
-        queryField.stringValue, isRegex: isRegex.state == .on, matchesCase: matchCase.state == .on)
+        queryField.stringValue, isRegex: usesRegex, matchesCase: matchesCase)
       let text = textView.string
-      status.stringValue = "Searching…"
+      message = Self.searching
       search = Task {
         do {
           let result = try await Self.inBackground { try work(query, text) }
@@ -304,11 +348,11 @@ import SkyedCore
         } catch {
           guard !Task.isCancelled else { return }
           search = nil
-          status.stringValue = error.localizedDescription
+          message = error.localizedDescription
         }
       }
     } catch {
-      status.stringValue = error.localizedDescription
+      message = error.localizedDescription
     }
   }
 

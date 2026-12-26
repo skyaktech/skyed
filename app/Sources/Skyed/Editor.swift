@@ -125,6 +125,24 @@ import SkyedCore
     (tabs[(index + distance + tabs.count) % tabs.count].delegate as? Editor)?.show()
   }
 
+  /// AppKit has an action for this too, with the same problem.
+  @objc func mergeWindows(_: Any?) {
+    for other in Self.otherWindows(than: window) {
+      (window.tabbedWindows?.last ?? window).addTabbedWindow(other, ordered: .above)
+    }
+    show()
+  }
+
+  /// Without the tabs of this one. One that is minimized or asking something stays as it is.
+  private static func otherWindows(than window: NSWindow) -> [NSWindow] {
+    all.map(\.window).filter {
+      // The tabs behind the one that shows don't know that they are minimized.
+      let shown = $0.tabGroup?.selectedWindow ?? $0
+      return $0 !== window && window.tabbedWindows?.contains($0) != true && !shown.isMiniaturized
+        && $0.attachedSheet == nil
+    }
+  }
+
   private func show() {
     // The next line alone doesn't switch to a tab that is asking something.
     window.tabGroup?.selectedWindow = window
@@ -139,6 +157,13 @@ import SkyedCore
   @objc func find(_: Any?) { findBar.show() }
   @objc func findNext(_: Any?) { findBar.findNext() }
   @objc func findPrevious(_: Any?) { findBar.findPrevious() }
+  @objc func toggleCase(_: Any?) { findBar.toggleCase() }
+  @objc func toggleRegex(_: Any?) { findBar.toggleRegex() }
+  @objc func replaceAll(_: Any?) {
+    // Holding the keys must not replace what has just been replaced.
+    if let event = NSApp.currentEvent, event.type == .keyDown, event.isARepeat { return }
+    findBar.replaceAll()
+  }
 
   // MARK: Go to line
 
@@ -288,7 +313,11 @@ import SkyedCore
     }
     // The first button gets Return, unless it is Cancel. So Return doesn't overwrite anything.
     alert.addButton(withTitle: "Cancel")
-    alert.addButton(withTitle: "Save Anyway").hasDestructiveAction = true
+    let overwrite = alert.addButton(withTitle: "Save Anyway")
+    overwrite.hasDestructiveAction = true
+    // Not Cmd+S, because pressing that twice must not overwrite anything.
+    (overwrite.keyEquivalent, overwrite.keyEquivalentModifierMask) = ("s", [.command, .option])
+    overwrite.toolTip = "Option-Command-S"
     alert.beginSheetModal(for: window) { [self] response in
       guard response == .alertSecondButtonReturn else { return done(false) }
       save(to: file, replacing: current, done)
@@ -328,13 +357,29 @@ extension Editor: NSTextViewDelegate, NSTextFieldDelegate, NSWindowDelegate, NSM
     Self.all.removeAll { $0 === self }
   }
 
+  private func validateFindItem(_ item: NSMenuItem) -> Bool {
+    // Asking `findBar` would make it.
+    let isShown = scrollView.isFindBarVisible
+    if item.action == #selector(replaceAll) {
+      // Someone who presses Cmd+Return in the text expects something else.
+      return isShown && findBar.hasFocus && textView.isEditable && window.attachedSheet == nil
+    }
+    let isOn =
+      isShown && (item.action == #selector(toggleCase) ? findBar.matchesCase : findBar.usesRegex)
+    item.state = isOn ? .on : .off
+    return isShown && window.attachedSheet == nil
+  }
+
   func validateMenuItem(_ item: NSMenuItem) -> Bool {
     switch item.action {
     case #selector(saveFile): canSave
     case #selector(saveFileAs): encoding != nil
     case #selector(goToLine), #selector(find), #selector(findNext), #selector(findPrevious):
       window.attachedSheet == nil
+    case #selector(toggleCase), #selector(toggleRegex), #selector(replaceAll):
+      validateFindItem(item)
     case #selector(showNextTab), #selector(showPreviousTab): window.tabbedWindows != nil
+    case #selector(mergeWindows): !Self.otherWindows(than: window).isEmpty
     default: true
     }
   }

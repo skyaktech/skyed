@@ -258,7 +258,7 @@ Before you start, your Mac needs macOS 27 and Xcode 27. Check with `sw_vers` and
   *Done when:* 10 MB of JSON on one line stays responsive.
 - [x] **6.3 Tougher tests.** Fuzzing feeds in random files. Mutation testing breaks the code on purpose to see if a test notices.
   *Done when:* an hour of fuzzing loading, saving and find causes no crash, and every mutation in the loading and saving code is caught or explained.
-- [ ] **6.4 Accessibility and input.**
+- [x] **6.4 Accessibility and input.**
   *Done when:* VoiceOver reads the text and controls, everything works from the keyboard, and accents, emoji and Asian input methods work.
 
 ### Milestone 7: release 1.0
