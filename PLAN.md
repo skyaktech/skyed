@@ -272,7 +272,7 @@ Before you start, your Mac needs macOS 27 and Xcode 27. Check with `sw_vers` and
 - [x] **7.3 Homebrew.** Your own tap first.
   *Done when:* `brew install` works on a clean Mac.
 - [ ] **7.4 Publish 1.0.**
-  *Done when:* every limit is met and there are no known bugs that lose text.
+  *Done when:* every limit is met, there are no known bugs that lose text, and `try-homebrew.yml` passes.
 
 **Maybe after 1.0:** `.jsx`, `.tsx`, TOML and YAML highlighting, a word wrap switch, more themes, simple highlighting for files over 1 MB.
 
