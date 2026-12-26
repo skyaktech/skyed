@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds .build/Skyed.app. Its signature shows that nothing is damaged, but not who made it.
-# With a version, such as 1.2.3, the app has that one instead of the one in Info.plist.
+# For a release: build.sh 1.2.3 .build/download. Then it has that version, and is in that folder.
 set -eu
 cd "$(dirname "$0")"
 
@@ -9,7 +9,7 @@ for product in Skyed skyed-cli; do
   swift build -c release --product "$product" --only-use-versions-from-resolved-file
 done
 products=$(swift build -c release --show-bin-path)
-app=.build/Skyed.app
+app=${2:-.build}/Skyed.app
 
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers" "$app/Contents/Resources"

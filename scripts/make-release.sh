@@ -8,9 +8,10 @@ if [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
 fi
 cd "$(dirname "$0")/../app"
 
-./build.sh "$version"
+# Not where `make app` puts its app, so that this doesn't replace it.
+./build.sh "$version" .build/download
 zip=.build/Skyed-$version.zip
 rm -f "$zip"
 # Without extended attributes, because some tools unpack those as extra files. The app doesn't need any.
-ditto -c -k --norsrc --noextattr --noqtn --noacl --keepParent .build/Skyed.app "$zip"
+ditto -c -k --norsrc --noextattr --noqtn --noacl --keepParent .build/download/Skyed.app "$zip"
 echo "$PWD/$zip"

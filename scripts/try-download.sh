@@ -9,6 +9,22 @@ here=$(cd "$(dirname "$0")" && pwd)
 screenshots=$2
 mkdir -p "$screenshots"
 app=/Applications/Skyed.app
+# Everything that can be read in the front window of a process.
+texts() {
+  osascript - "$1" <<'END'
+on run arguments
+  set found to ""
+  tell application "System Events" to tell window 1 of process (item 1 of arguments)
+    repeat with element in (entire contents as list)
+      try
+        if value of element is not missing value then set found to found & value of element & linefeed
+      end try
+    end repeat
+  end tell
+  return found
+end run
+END
+}
 running() { pgrep -f "$app/Contents/MacOS/Skyed" >/dev/null; }
 
 [ ! -e "$app" ] || fail "this Mac has Skyed already"
@@ -33,20 +49,18 @@ open "$app" & # Waits until someone answers the warning.
 sleep 10
 screencapture -x "$screenshots/1-blocked.png"
 ! running || fail "macOS didn't block it, so this Mac isn't like a new one"
-swift "$here/find-text.swift" "$screenshots/1-blocked.png" "Not Opened" || fail "there is no warning"
+texts CoreServicesUIAgent | grep "Not Opened" || fail "there is no warning"
+osascript -e 'tell application "System Events" to click button "Done" of window 1 of process "CoreServicesUIAgent"'
+wait $! || true
 echo "ok   - macOS blocks it at first, with the warning that the README describes"
 
-# What Done in the warning and then Open Anyway in System Settings do. The second needs a password, so it
-# can't be clicked here. The first launch has to end before the next one.
-pkill CoreServicesUIAgent
-wait $! || true
+# What Open Anyway in System Settings does. That needs a password, so it can't be clicked here.
 xattr -dr com.apple.quarantine "$app"
 
 echo 'fn main() { println!("Skyed opened me"); }' >~/hello.rs
 "$app/Contents/Helpers/skyed" ~/hello.rs
 sleep 10
-running || fail "Skyed isn't running"
 screencapture -x "$screenshots/2-opened.png"
-swift "$here/find-text.swift" "$screenshots/2-opened.png" "Skyed opened me" ||
-  fail "the text isn't on the screen"
+running || fail "Skyed isn't running"
+texts Skyed | grep "Skyed opened me" || fail "the text isn't in the window"
 echo "ok   - Skyed opens and shows the text of a file"

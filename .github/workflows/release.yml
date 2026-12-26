@@ -12,7 +12,6 @@ on:
       - .github/workflows/release.yml
       - app/Info.plist
       - app/build.sh
-      - scripts/find-text.swift
       - scripts/make-release.sh
       - scripts/try-download.sh
 
@@ -72,32 +71,41 @@ jobs:
           name: download
           path: download
       - run: >-
-          gh release create "$GITHUB_REF_NAME" download/Skyed-*.zip --draft --verify-tag
-          --title "Skyed ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md --generate-notes
+          gh release create "$GITHUB_REF_NAME" "download/Skyed-${GITHUB_REF_NAME#v}.zip" --draft
+          --verify-tag --title "Skyed ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
 
-  probe: # Temporary.
+  probe: # Temporary: which files does macOS block after Open Anyway?
+    needs: build
     runs-on: xcode-27
-    timeout-minutes: 5
+    timeout-minutes: 6
     steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: download
+          path: download
       - run: |
-          cat >ocr.swift <<'END'
-          import Foundation
-          import Vision
-          for (name, level) in [("accurate", VNRequestTextRecognitionLevel.accurate), ("fast", .fast)] {
-            let request = VNRecognizeTextRequest()
-            request.recognitionLevel = level
-            request.usesLanguageCorrection = false
-            do {
-              try VNImageRequestHandler(url: URL(filePath: CommandLine.arguments[1])).perform([request])
-              print(name, (request.results ?? []).compactMap { $0.topCandidates(1).first?.string })
-            } catch { print(name, "error", error) }
-          }
-          END
-          echo 'Skyed opened me' >~/hello.txt
-          open -a TextEdit ~/hello.txt; sleep 8
-          screencapture -x shot.png; ls -la shot.png
-          swift ocr.swift shot.png || true
-          osascript -e 'tell application "System Events" to get name of every window of process "TextEdit"' || true
-          osascript -e 'tell application "System Events" to get value of text area 1 of scroll area 1 of window 1 of process "TextEdit"' || true
+          set +e
+          app=/Applications/Skyed.app; mkdir -p shots
+          ditto -x -k download/Skyed-*.zip /Applications
+          mark() { xattr -w com.apple.quarantine "$1;$(printf %x $(date +%s));Safari;$ID" "$2"; }
+          ID=$(uuidgen)
+          find $app -print0 | while IFS= read -r -d '' f; do mark 0181 "$f"; done
+          dialog() { osascript -e 'tell application "System Events" to get value of every static text of window 1 of process "CoreServicesUIAgent"' 2>&1; }
+          try() { echo "== $1"; shift; "$@" & sleep 8; dialog; pgrep -lf Skyed.app/Contents; screencapture -x "shots/$RANDOM.png"
+            osascript -e 'tell application "System Events" to click button "Done" of window 1 of process "CoreServicesUIAgent"' >/dev/null 2>&1
+            sleep 2; jobs; kill %% 2>/dev/null; pkill -f Contents/MacOS/Skyed; sleep 2; }
+          try "command, nothing approved" $app/Contents/Helpers/skyed --help
+          try "app, nothing approved" open $app
+          mark 01c1 $app; mark 01c1 $app/Contents/MacOS/Skyed
+          try "app, app approved" open $app
+          try "command help, app approved" $app/Contents/Helpers/skyed --help
+          echo hello >~/hello.txt
+          try "command file, app approved" $app/Contents/Helpers/skyed ~/hello.txt
+          xattr -r -p com.apple.quarantine $app | head -20
+          true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: probe
+          path: shots

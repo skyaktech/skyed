@@ -52,6 +52,12 @@ class DownloadTest(unittest.TestCase):
             self.assertEqual(info["CFBundleShortVersionString"], VERSION)
             self.assertEqual(info["CFBundleVersion"], VERSION)
 
+    def test_it_leaves_the_app_of_make_app_alone(self):
+        """The README installs that one, so it must not get the version of this test."""
+        info = ROOT / "app/.build/Skyed.app/Contents/Info.plist"
+        if info.exists():
+            self.assertNotEqual(plistlib.loads(info.read_bytes())["CFBundleShortVersionString"], VERSION)
+
     def test_the_signature_is_valid(self):
         """If it isn't, macOS calls the app damaged, and there is no way to open it anyway."""
         for app in self.apps:
@@ -104,6 +110,11 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("try-download.sh", self.job("open"))
         self.assertIn("needs: open\n", self.job("draft"))
         self.assertRegex(self.job("draft"), r"gh release create .*--draft")
+
+    def test_the_draft_has_the_version_of_the_tag(self):
+        """Any other zip has a different name, so the draft fails instead of having the wrong one."""
+        self.assertIn('version=${GITHUB_REF_NAME#v}', self.job("build"))
+        self.assertIn('"download/Skyed-${GITHUB_REF_NAME#v}.zip"', self.job("draft"))
 
     def test_only_a_tag_makes_a_draft(self):
         self.assertIn("if: github.ref_type == 'tag'\n", self.job("draft"))
