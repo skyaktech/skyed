@@ -4,7 +4,7 @@
 
 ## Fuzzing: `make fuzz`
 
-Feeds random input to loading, saving and find for an hour, all three at once. Each has its own process, so a crash in one doesn't stop the others. The input that crashed stays in `core/.build/fuzz`.
+Feeds random input to loading, saving and find, all three at once. It takes 10 minutes, and `make fuzz SECONDS=3600` an hour, as before a release. Each has its own process, so a crash in one doesn't stop the others. The input that crashed stays in `core/.build/fuzz`.
 
 - **It looks for more than crashes.** An editable file must save back byte for byte the same. A save leaves all of the new text or all of the old, and no other files. Replace All must do the same as replacing the matches one by one. Anything that ignores being cancelled for 20 seconds counts as a hang, and so does a pattern that keeps the find bar busy for 10.
 - **It learns.** Swift's compiler can report which code ran, and the fuzzer changes the inputs that reached new code. Random bytes alone rarely get past the first check.

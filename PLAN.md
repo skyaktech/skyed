@@ -117,7 +117,7 @@ Coverage shows which code ran, not whether a test would catch a bug. Step 6.3 ch
 
 **CI:** GitHub Actions on the `xcode-27` runner, which has macOS 27, Apple silicon, Xcode 27 and Rust. Its timings are noisy, so CI fails only on big jumps in speed or memory. The real numbers come from your Mac.
 
-It runs `make check` on every pull request and on `main`, and a pull request can only be merged once that passes. It was paused from 25 December 2026 until 1.0 was out.
+It runs all of `make check` on every pull request and on `main`, split over four Macs at once, and a pull request can only be merged once that passes. It was paused from 25 December 2026 until 1.0 was out.
 
 Another workflow tries every download, see [007-releases.md](docs/decisions/007-releases.md). `make release` starts it.
 
