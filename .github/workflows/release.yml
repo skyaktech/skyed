@@ -34,6 +34,7 @@ jobs:
         with:
           name: download
           path: app/.build/Skyed-*.zip
+          include-hidden-files: true # Because of the dot in .build.
           if-no-files-found: error
 
   open: # Every job gets a new Mac, so this one has never had Skyed.
