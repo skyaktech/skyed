@@ -23,7 +23,7 @@ The cost is that a release depends on the setup of one Mac. So CI tries every do
 1. It stops unless everything is committed and this is the newest `main`.
 2. It builds the app with that version, signs it, lets Apple check it, and zips it.
 3. It uploads the zip as a draft. GitHub makes the tag when a person publishes the draft.
-4. It starts `.github/workflows/try-download.yml`. GitHub gives every job a new Mac, so that one has never had Skyed. `scripts/try-download.sh` marks the zip as downloaded, unpacks it as Finder does, checks that macOS asks no more than whether to open it, and clicks Open. Then it opens a file with the `skyed` command and reads the text in the window. Screenshots are kept with the run.
+4. It starts `.github/workflows/try-download.yml`. GitHub gives every job a new Mac, so that one has never had Skyed. `scripts/try-download.sh` marks the zip as downloaded, unpacks it as Finder does, checks that macOS asks no more than whether to open it, and clicks Open. Then it opens a file with the `skyed` command and reads the text in the window. Screenshots are kept with the run. The zip is too, for one day, and everyone can download it there.
 
 Version 0.0.0 is for trying this out from a branch. Never publish it.
 

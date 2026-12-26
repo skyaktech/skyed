@@ -70,7 +70,8 @@ The app gets its version from the command, so there is no file to change.
 **Once on every Mac that makes releases:**
 
 1. Install a Developer ID Application certificate with its private key. `security find-identity -v -p codesigning` has to list it.
-2. Make an app-specific password for the Apple Account at [account.apple.com](https://account.apple.com), and save it in the keychain. This asks for that password:
+2. Install [GitHub's command](https://cli.github.com), and run `gh auth login`.
+3. Make an app-specific password for the Apple Account at [account.apple.com](https://account.apple.com), and save it in the keychain. This asks for that password:
 
    ```sh
    xcrun notarytool store-credentials skyed --apple-id <account> --team-id <team ID>

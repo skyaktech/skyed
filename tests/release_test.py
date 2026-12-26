@@ -112,10 +112,12 @@ class ReleaseTest(unittest.TestCase):
             "GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.com",
             "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.com"}
         self.stand_in(self.folder / "bin/gh",
-                      'echo "gh $*" >>"$LOG"; case "$1 $2" in "release view") [ -e "$HOME/exists" ];; esac')
+                      'echo "gh $*" >>"$LOG"; case "$1 $2" in "release view") [ -e "$HOME/exists" ];; '
+                      '"auth status") [ ! -e "$HOME/logged-out" ];; esac')
         self.stand_in(self.folder / "bin/xcrun", 'echo "xcrun $*" >>"$LOG"; [ ! -e "$HOME/no-profile" ]')
         self.stand_in(self.repository / "scripts/make-download.sh",
-                      'echo "build $1 as $SIGN_AS" >>"$LOG"; [ ! -e "$HOME/broken" ]')
+                      'echo "build $1 as $SIGN_AS" >>"$LOG"; [ ! -e "$HOME/broken" ] && '
+                      '{ [ ! -e "$HOME/changes" ] || echo new >new.txt; }')
         script = ROOT / "scripts/draft-release.sh"
         (self.repository / "scripts/draft-release.sh").write_text(script.read_text() if script.exists() else "")
         self.git("init", "-q", "-b", "main")
@@ -169,12 +171,42 @@ class ReleaseTest(unittest.TestCase):
         (self.folder / "exists").touch()
         self.assert_refuses("already")
 
+    def test_does_not_use_a_tag_of_another_commit(self):
+        """GitHub would keep that tag, and the release would show the wrong source."""
+        self.git("push", "-q", "origin", "main:refs/tags/v1.2.3")
+        self.assert_refuses("already")
+
+    def test_notices_changes_during_the_build(self):
+        (self.folder / "changes").touch()
+        self.assert_refuses("during the build")
+
+    def test_needs_github_before_it_builds(self):
+        (self.folder / "logged-out").touch()
+        self.assert_refuses("gh auth login")
+        self.assertNotIn("build", self.log.read_text())
+
     def test_needs_the_password_for_apple_before_it_builds(self):
         (self.folder / "no-profile").touch()
         self.assert_refuses("CONTRIBUTING.md")
         self.assertNotIn("build", self.log.read_text())
 
-    def test_uploads_nothing_if_the_build_or_apples_check_fails(self):
+    def test_stops_if_apple_refuses_the_app(self):
+        """Runs the real scripts/make-download.sh. Only the build of the app and Apple are stand-ins."""
+        self.stand_in(self.repository / "app/build.sh", "mkdir -p .build/download/Skyed.app")
+        self.stand_in(self.folder / "bin/xcrun", """echo "xcrun $*" >>"$LOG"
+            [ "$2" != submit ] || plutil -create xml1 - | plutil -insert status -string "$ANSWER" -o - - |
+              plutil -insert id -string 42 -o - -""")
+        script = self.repository / "scripts/make-download.sh"
+        script.write_text((ROOT / "scripts/make-download.sh").read_text())
+        for answer, status in (("Accepted", 0), ("Invalid", 1), ("In Progress", 1)):
+            with self.subTest(answer):
+                self.log.write_text("")
+                result = subprocess.run([script, "1.2.3"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                        text=True, env={**self.environment, "SIGN_AS": "Test", "ANSWER": answer})
+                self.assertEqual(result.returncode, status, result.stdout)
+                self.assertEqual("stapler staple" in self.log.read_text(), status == 0)
+
+    def test_uploads_nothing_if_the_download_fails(self):
         (self.folder / "broken").touch()
         self.assert_refuses("")
 
@@ -210,6 +242,10 @@ class WorkflowTest(unittest.TestCase):
     def test_the_download_has_to_be_notarized(self):
         self.assertIn("try-download.sh", self.workflow)
         self.assertIn("Notarized Developer ID", (ROOT / "scripts/try-download.sh").read_text())
+
+    def test_does_not_keep_the_download(self):
+        """Everyone can get the files of a run, but only maintainers should get a draft."""
+        self.assertRegex(self.workflow, r"path: download\n +if-no-files-found: error\n +retention-days: 1\b")
 
     def test_actions_are_pinned_to_a_commit(self):
         actions = re.findall(r"uses: (\S+)", self.workflow)

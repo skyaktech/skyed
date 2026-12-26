@@ -38,6 +38,7 @@ jobs:
           name: download
           path: download
           if-no-files-found: error
+          retention-days: 1 # The shortest. Everyone can get this file, but only maintainers the draft.
 
   open: # Every job gets a new Mac, so this one has never had Skyed.
     needs: get

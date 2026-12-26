@@ -16,11 +16,16 @@ if [ "$version" = 0.0.0 ]; then
 else
   [ "$commit" = "$(git rev-parse origin/main)" ] || fail "Releases come from the newest main. This is another commit."
 fi
-! gh release view "$tag" >/dev/null 2>&1 || fail "$tag already exists on GitHub. If it's a draft, delete it first."
+gh auth status >/dev/null || fail "This needs GitHub's command. Install gh, and run: gh auth login"
+if gh release view "$tag" >/dev/null 2>&1 || [ -n "$(git ls-remote origin "refs/tags/$tag")" ]; then
+  fail "$tag already exists on GitHub. If it's a draft, delete it first."
+fi
 xcrun notarytool history --keychain-profile skyed >/dev/null ||
   fail "Apple's check needs a password. CONTRIBUTING.md says how to save it."
 
 SIGN_AS="Developer ID Application" ./scripts/make-download.sh "$version"
+[ -z "$(git status --porcelain)" ] && [ "$(git rev-parse HEAD)" = "$commit" ] ||
+  fail "Something changed during the build, so the download may not match the commit. Start again."
 # GitHub makes the tag when the draft is published.
 gh release create "$tag" "$zip" --draft --target "$commit" --title "Skyed $version" \
   --notes-file .github/release-notes.md --generate-notes
