@@ -72,8 +72,9 @@ jobs:
         with:
           persist-credentials: false
       - run: brew update --quiet
-      - run: ./scripts/make-cask.sh 1.2.3 README.md >skyed.rb
-      - run: brew style skyed.rb
+      - run: mkdir Casks # Homebrew has other rules for files that aren't in a folder with this name.
+      - run: ./scripts/make-cask.sh 1.2.3 README.md >Casks/skyed.rb
+      - run: brew style Casks/skyed.rb
 
   homebrew:
     needs: get

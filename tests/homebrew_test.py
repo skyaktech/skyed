@@ -224,7 +224,7 @@ class TrialTest(unittest.TestCase):
 
     def test_homebrew_checks_the_cask(self):
         self.assertRegex(text(".github/workflows/try-download.yml"),
-                         r"make-cask\.sh 1\.2\.3 README\.md >skyed\.rb\n +- run: brew style skyed\.rb\n")
+                         r"make-cask\.sh 1\.2\.3 README\.md >Casks/skyed\.rb\n +- run: brew style Casks/skyed\.rb\n")
 
     def test_ci_tries_changes_to_the_cask(self):
         paths = re.findall(r"^      - (\S+)$", text(".github/workflows/try-download.yml"), re.M)
