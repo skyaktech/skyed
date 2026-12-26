@@ -1,5 +1,6 @@
 #!/bin/bash
-# Builds .build/Skyed.app, signed for this Mac only.
+# Builds .build/Skyed.app. Its signature shows that nothing is damaged, but not who made it.
+# With a version, such as 1.2.3, the app has that one instead of the one in Info.plist.
 set -eu
 cd "$(dirname "$0")"
 
@@ -13,6 +14,11 @@ app=.build/Skyed.app
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers" "$app/Contents/Resources"
 cp Info.plist "$app/Contents/"
+if [ $# -gt 0 ]; then
+  for key in CFBundleShortVersionString CFBundleVersion; do
+    plutil -replace "$key" -string "$1" "$app/Contents/Info.plist"
+  done
+fi
 cp "$products/Skyed" "$app/Contents/MacOS/"
 cp "$products/skyed-cli" "$app/Contents/Helpers/skyed"
 cp ../LICENSE ../THIRD-PARTY-LICENSES.txt "$app/Contents/Resources/"
