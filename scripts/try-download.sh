@@ -25,7 +25,9 @@ on run arguments
 end run
 END
 }
-running() { pgrep -f "$app/Contents/MacOS/Skyed" >/dev/null; }
+# In any folder, because macOS runs a new app from a hidden one unless a person has dragged it somewhere.
+program=/Skyed.app/Contents/MacOS/Skyed
+running() { pgrep -f "$program" >/dev/null; }
 
 [ ! -e "$app" ] || fail "this Mac has Skyed already"
 echo "ok   - this Mac has never had Skyed"
@@ -39,8 +41,7 @@ xattr -w com.apple.quarantine "0083;$(printf %x "$(date +%s)");Safari;$(uuidgen)
 open -a "Archive Utility" "$zip"
 for _ in {1..60}; do [ -e ~/Downloads/Skyed.app ] && break; sleep 0.5; done
 sleep 2
-# With Finder, because macOS runs a new app from a hidden folder unless a person has moved it.
-osascript -e 'tell application "Finder" to move (POSIX file "'"$HOME"'/Downloads/Skyed.app" as alias) to (POSIX file "/Applications" as alias)' >/dev/null
+mv ~/Downloads/Skyed.app "$app"
 xattr -p com.apple.quarantine "$app" || fail "the app isn't marked as downloaded"
 codesign --verify --deep --strict "$app" || fail "macOS would say that the app is damaged"
 echo "ok   - unpacks to an app that isn't damaged"
@@ -58,15 +59,11 @@ texts CoreServicesUIAgent | grep "downloaded from the Internet" || fail "macOS d
 osascript -e 'tell application "System Events" to click button "Open" of window 1 of process "CoreServicesUIAgent"'
 wait $!
 sleep 5
-if ! running; then
-  screencapture -x "$screenshots/2-not-running.png"
-  pgrep -fl Skyed || true
-  cat ~/Library/Logs/DiagnosticReports/Skyed* 2>/dev/null | head -60 || true
-  fail "Skyed doesn't open"
-fi
+running || fail "Skyed doesn't open"
 echo "ok   - macOS only asks once whether to open it"
-pkill -f "$app/Contents/MacOS/Skyed"
+pkill -f "$program"
 sleep 2
+! running || fail "Skyed is still running"
 
 echo 'fn main() { println!("Skyed opened me"); }' >~/hello.rs
 "$app/Contents/Helpers/skyed" ~/hello.rs
