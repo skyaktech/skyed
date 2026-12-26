@@ -28,21 +28,23 @@ xattr -p com.apple.quarantine "$app" || fail "the app isn't marked as downloaded
 codesign --verify --deep --strict "$app" || fail "macOS would say that the app is damaged"
 echo "ok   - unpacks to an app that isn't damaged"
 
-spctl --status || true
-spctl --assess --type execute -vv "$app" || true
-open "$app" & # Waits for the answer to the warning.
+spctl --status | grep -q "assessments enabled" || fail "this Mac doesn't check downloads"
+open "$app" & # Waits until someone answers the warning.
 sleep 10
-screencapture -x "$screenshots/1-first-open.png" || true
-if running; then echo "note - macOS opened it without asking"; else echo "ok   - macOS blocks it at first"; fi
+screencapture -x "$screenshots/1-blocked.png"
+! running || fail "macOS didn't block it, so this Mac isn't like a new one"
+swift "$here/find-text.swift" "$screenshots/1-blocked.png" "Not Opened" || fail "there is no warning"
+echo "ok   - macOS blocks it at first, with the warning that the README describes"
 
-# What "Open Anyway" in System Settings does. That needs a person and their password.
-pkill CoreServicesUIAgent || true
-pkill -f "$app/Contents/MacOS/Skyed" || true
+# What Done in the warning and then Open Anyway in System Settings do. The second needs a password, so it
+# can't be clicked here. The first launch has to end before the next one.
+pkill CoreServicesUIAgent
+wait $! || true
 xattr -dr com.apple.quarantine "$app"
 
 echo 'fn main() { println!("Skyed opened me"); }' >~/hello.rs
 "$app/Contents/Helpers/skyed" ~/hello.rs
-sleep 5
+sleep 10
 running || fail "Skyed isn't running"
 screencapture -x "$screenshots/2-opened.png"
 swift "$here/find-text.swift" "$screenshots/2-opened.png" "Skyed opened me" ||
