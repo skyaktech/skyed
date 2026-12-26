@@ -1,0 +1,123 @@
+# Mutations that no test notices, and why that is fine. `make mutate` fails if one is missing here, or is
+# here and gets caught. The reason is above the mutations that it is for.
+
+# close(-1) does nothing, so checking first makes no difference.
+Saving.swift: defer { if exists { close(old) } } → defer { if true { close(old) } }
+
+# The name has a new UUID, so there is never a file with it. O_EXCL is there in case someone else
+# makes one.
+Saving.swift: let new = open(newPath, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, exists ? 0o600 : 0o666) → let new = open(newPath, O_RDWR | O_CREAT | O_CLOEXEC, exists ? 0o600 : 0o666)
+
+# The number is only a hint for how much memory the empty list needs.
+Saving.swift: let noAccessList = acl_init(0) → let noAccessList = acl_init(1)
+
+# These calls can't be made to fail in a test: both files are open, on the same disk, and the new one
+# belongs to the user. The checks are there for disks that behave in another way.
+Saving.swift: if let accessList { try check(acl_set_fd(new, accessList)) } → if let accessList { _ = (acl_set_fd(new, accessList)) }
+Saving.swift: try check(fstat(new, &info)) → _ = (fstat(new, &info))
+Saving.swift: try check(fstat(old, &oldInfo)) → _ = (fstat(old, &oldInfo))
+Saving.swift: try check(fstat(new, &newInfo)) → _ = (fstat(new, &newInfo))
+Saving.swift: try check(fchmod(new, oldInfo.st_mode & (sameGroup ? 0o777 : 0o707))) → _ = (fchmod(new, oldInfo.st_mode & (sameGroup ? 0o777 : 0o707)))
+Saving.swift: if size > 0 { try check(fsetxattr(new, quarantine, value, size, 0, 0)) } → if size > 0 { _ = (fsetxattr(new, quarantine, value, size, 0, 0)) }
+Saving.swift: try check(futimens(new, nil)) → _ = (futimens(new, nil))
+
+# Only a power failure at the right moment shows whether the text reached the disk before the
+# swap. If the disk has no barriers, fsync is the replacement, and doing both is only slower.
+Saving.swift: if fcntl(new, F_BARRIERFSYNC) == -1 { try check(fsync(new)) } → nothing
+Saving.swift: if fcntl(new, F_BARRIERFSYNC) == -1 { try check(fsync(new)) } → if false { try check(fsync(new)) }
+Saving.swift: if fcntl(new, F_BARRIERFSYNC) == -1 { try check(fsync(new)) } → if true { try check(fsync(new)) }
+Saving.swift: if fcntl(new, F_BARRIERFSYNC) == -1 { try check(fsync(new)) } → if fcntl(new, F_BARRIERFSYNC) != -1 { try check(fsync(new)) }
+Saving.swift: if fcntl(new, F_BARRIERFSYNC) == -1 { try check(fsync(new)) } → if fcntl(new, F_BARRIERFSYNC) == -0 { try check(fsync(new)) }
+Saving.swift: if fcntl(new, F_BARRIERFSYNC) == -1 { try check(fsync(new)) } → if fcntl(new, F_BARRIERFSYNC) == -2 { try check(fsync(new)) }
+Saving.swift: if fcntl(new, F_BARRIERFSYNC) == -1 { try check(fsync(new)) } → if fcntl(new, F_BARRIERFSYNC) == -1 { _ = (fsync(new)) }
+
+# An existing file already has this list, so it only gets it a second time.
+Saving.swift: if !exists, let accessList { acl_set_fd(new, accessList) } → if true, let accessList { acl_set_fd(new, accessList) }
+
+# Only matters for text of 1 GB or more. testWritesInParts tests smaller parts.
+Saving.swift: func write(_ data: Data, to file: Int32, inPartsOf size: Int = 1 << 30) throws(SaveError) { → func write(_ data: Data, to file: Int32, inPartsOf size: Int = 2 << 30) throws(SaveError) {
+Saving.swift: func write(_ data: Data, to file: Int32, inPartsOf size: Int = 1 << 30) throws(SaveError) { → func write(_ data: Data, to file: Int32, inPartsOf size: Int = 1 << 29) throws(SaveError) {
+Saving.swift: func write(_ data: Data, to file: Int32, inPartsOf size: Int = 1 << 30) throws(SaveError) { → func write(_ data: Data, to file: Int32, inPartsOf size: Int = 1 << 31) throws(SaveError) {
+
+# These bytes are overwritten, and what macOS stores here is about 60 bytes long.
+Saving.swift: var value = [UInt8](repeating: 0, count: 4096) → var value = [UInt8](repeating: 1, count: 4096)
+Saving.swift: var value = [UInt8](repeating: 0, count: 4096) → var value = [UInt8](repeating: 0, count: 4095)
+Saving.swift: var value = [UInt8](repeating: 0, count: 4096) → var value = [UInt8](repeating: 0, count: 4097)
+
+# macOS never stores an empty value or a single byte here. An empty one was already copied.
+Saving.swift: if size > 0 { try check(fsetxattr(new, quarantine, value, size, 0, 0)) } → if size >= 0 { try check(fsetxattr(new, quarantine, value, size, 0, 0)) }
+Saving.swift: if size > 0 { try check(fsetxattr(new, quarantine, value, size, 0, 0)) } → if size > -1 { try check(fsetxattr(new, quarantine, value, size, 0, 0)) }
+Saving.swift: if size > 0 { try check(fsetxattr(new, quarantine, value, size, 0, 0)) } → if size > 1 { try check(fsetxattr(new, quarantine, value, size, 0, 0)) }
+
+# Changes the date by less than a billionth of a second, which is less than Date can hold.
+Saving.swift: timeIntervalSince1970: Double(created.tv_sec) + Double(created.tv_nsec) / 1_000_000_000) → timeIntervalSince1970: Double(created.tv_sec) + Double(created.tv_nsec) / 1000000001)
+Saving.swift: timeIntervalSince1970: Double(created.tv_sec) + Double(created.tv_nsec) / 1_000_000_000) → timeIntervalSince1970: Double(created.tv_sec) + Double(created.tv_nsec) / 999999999)
+
+# Only for speed. Without a zero byte there is no character in ASCII's range, so the next check
+# fails.
+TextFile.swift: guard bytes.has(0) else { return nil } → guard true else { return nil }
+
+# isControl is false for 0x7F and 0x80 anyway.
+TextFile.swift: guard ascii > 0, !units.contains(where: { $0 < 0x80 && isControl(UInt8($0)) }), → guard ascii > 0, !units.contains(where: { $0 <= 0x80 && isControl(UInt8($0)) }),
+TextFile.swift: guard ascii > 0, !units.contains(where: { $0 < 0x80 && isControl(UInt8($0)) }), → guard ascii > 0, !units.contains(where: { $0 < 0x7F && isControl(UInt8($0)) }),
+TextFile.swift: guard ascii > 0, !units.contains(where: { $0 < 0x80 && isControl(UInt8($0)) }), → guard ascii > 0, !units.contains(where: { $0 < 0x81 && isControl(UInt8($0)) }),
+
+# Changes how much of the file macOS gets to guess the encoding from, or where that part starts.
+# Nothing depends on the exact place or size. It is limited because more is slow.
+TextFile.swift: let size = 1 << 16 → let size = 2 << 16
+TextFile.swift: let size = 1 << 16 → let size = 1 << 15
+TextFile.swift: let size = 1 << 16 → let size = 1 << 17
+TextFile.swift: return data.count > size ? data.drop { $0 < 0x80 && $0 != 0x1B }.prefix(size) : data → return data.count >= size ? data.drop { $0 < 0x80 && $0 != 0x1B }.prefix(size) : data
+TextFile.swift: return data.count > size ? data.drop { $0 < 0x80 && $0 != 0x1B }.prefix(size) : data → return data.count > size ? data.drop { $0 <= 0x80 && $0 != 0x1B }.prefix(size) : data
+TextFile.swift: return data.count > size ? data.drop { $0 < 0x80 && $0 != 0x1B }.prefix(size) : data → return data.count > size ? data.drop { $0 < 0x7F && $0 != 0x1B }.prefix(size) : data
+TextFile.swift: return data.count > size ? data.drop { $0 < 0x80 && $0 != 0x1B }.prefix(size) : data → return data.count > size ? data.drop { $0 < 0x81 && $0 != 0x1B }.prefix(size) : data
+
+# Small files would be guessed from the same kind of part as large ones.
+TextFile.swift: return data.count > size ? data.drop { $0 < 0x80 && $0 != 0x1B }.prefix(size) : data → return true ? data.drop { $0 < 0x80 && $0 != 0x1B }.prefix(size) : data
+
+# If the file couldn't be made, there is nothing to close or delete, and the error was already
+# noted.
+Saving.swift: try check(new) defer { close(new) unlink(newPath) // Does nothing after the swap. } → defer { close(new) unlink(newPath) // Does nothing after the swap. } try check(new)
+
+# Closing before deleting or after it is the same.
+Saving.swift: close(new) unlink(newPath) // Does nothing after the swap. → unlink(newPath) // Does nothing after the swap. close(new)
+
+# Nothing here can throw before the lists are freed at the end.
+Saving.swift: defer { for list in [accessList, noAccessList] { acl_free(UnsafeMutableRawPointer(list)) } } acl_set_fd(new, noAccessList) // Fails if the disk has no access lists. → acl_set_fd(new, noAccessList) // Fails if the disk has no access lists. defer { for list in [accessList, noAccessList] { acl_free(UnsafeMutableRawPointer(list)) } }
+
+# The text and the attributes don't depend on each other, and the modification date is set to now
+# later. The old permissions are those that the new file gets anyway.
+Saving.swift: try write(encoding.encode(text), to: new) if exists { try copyMetadata(from: old, to: new, at: newPath) if let accessList { try check(acl_set_fd(new, accessList)) } } → if exists { try copyMetadata(from: old, to: new, at: newPath) if let accessList { try check(acl_set_fd(new, accessList)) } } try write(encoding.encode(text), to: new)
+
+# The order of these only matters to the tests, which use beforeSwap to change the other file.
+Saving.swift: beforeSwap() var info = stat() → var info = stat() beforeSwap()
+
+# Both only read, and the swap comes after both.
+Saving.swift: try check(fstat(new, &info)) guard try FileVersion(of: URL(filePath: path)) == version else { throw .changedOnDisk } → guard try FileVersion(of: URL(filePath: path)) == version else { throw .changedOnDisk } try check(fstat(new, &info))
+
+# Neither of the two affects the other.
+Saving.swift: guard errno == ENOENT else { throw SaveError(errno) } let folder = (path as NSString).deletingLastPathComponent → let folder = (path as NSString).deletingLastPathComponent guard errno == ENOENT else { throw SaveError(errno) }
+Saving.swift: defer { free(real) } let name = (path as NSString).lastPathComponent → let name = (path as NSString).lastPathComponent defer { free(real) }
+Saving.swift: try check(fcopyfile(old, new, nil, copyfile_flags_t(COPYFILE_STAT | COPYFILE_XATTR))) var oldInfo = stat() → var oldInfo = stat() try check(fcopyfile(old, new, nil, copyfile_flags_t(COPYFILE_STAT | COPYFILE_XATTR)))
+Saving.swift: var newInfo = stat() try check(fstat(old, &oldInfo)) → try check(fstat(old, &oldInfo)) var newInfo = stat()
+Saving.swift: try check(fstat(old, &oldInfo)) try check(fstat(new, &newInfo)) → try check(fstat(new, &newInfo)) try check(fstat(old, &oldInfo))
+Saving.swift: try? FileManager.default.setAttributes([.creationDate: date], ofItemAtPath: path) try check(futimens(new, nil)) → try check(futimens(new, nil)) try? FileManager.default.setAttributes([.creationDate: date], ofItemAtPath: path)
+TextFile.swift: if let text = try decodeUTF32(bytes) { return (text, readOnly) } let marked: [TextEncoding] = [.utf8WithBOM, .utf16LittleEndian, .utf16BigEndian] → let marked: [TextEncoding] = [.utf8WithBOM, .utf16LittleEndian, .utf16BigEndian] if let text = try decodeUTF32(bytes) { return (text, readOnly) }
+TextFile.swift: if bytes.has(0) { throw BinaryFileError() } valid = String(validating: bytes, as: UTF8.self) → valid = String(validating: bytes, as: UTF8.self) if bytes.has(0) { throw BinaryFileError() }
+TextFile.swift: valid = String(validating: bytes, as: UTF8.self) repaired = { String(decoding: bytes, as: UTF8.self) } → repaired = { String(decoding: bytes, as: UTF8.self) } valid = String(validating: bytes, as: UTF8.self)
+TextFile.swift: if units.contains(0) { throw BinaryFileError() } valid = String(validating: units, as: UTF16.self) → valid = String(validating: units, as: UTF16.self) if units.contains(0) { throw BinaryFileError() }
+TextFile.swift: valid = String(validating: units, as: UTF16.self) repaired = { String(decoding: units, as: UTF16.self) } → repaired = { String(decoding: units, as: UTF16.self) } valid = String(validating: units, as: UTF16.self)
+
+# If it failed, the count isn't used any more.
+Saving.swift: try check(Int32(clamping: count)) written += count → written += count try check(Int32(clamping: count))
+
+# 0 isn't an encoding, so decoding fails too. 1 is ASCII, and a file that gets here is never plain
+# ASCII.
+TextFile.swift: let text = encoding == 0 ? nil : String(data: data, encoding: .init(rawValue: encoding)) → let text = encoding == 1 ? nil : String(data: data, encoding: .init(rawValue: encoding))
+
+# Any half of a character pair will do.
+TextFile.swift: units(bytes, bigEndian: bigEndian, incomplete: 0xD800) → units(bytes, bigEndian: bigEndian, incomplete: 0xD801)
+
+# Even an empty file has an address here. Without one, memchr would find nothing either.
+TextFile.swift: guard let baseAddress else { return false } return memchr(baseAddress, Int32(byte), count) != nil → return memchr(baseAddress, Int32(byte), count) != nil guard let baseAddress else { return false }
+TextFile.swift: guard let baseAddress else { return false } → guard let baseAddress else { return true }

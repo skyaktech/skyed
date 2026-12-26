@@ -17,8 +17,14 @@ public struct TextFile: Sendable {
 
   /// Reads the whole file at once. A mapped file would crash Skyed if another app shortened it.
   public init(contentsOf url: URL) throws {
+    try self.init(contentsOf: url, beforeReading: {})
+  }
+
+  /// `beforeReading` lets the tests change the file at the worst moment.
+  init(contentsOf url: URL, beforeReading: () throws -> Void) throws {
     // The version goes first. If the file changes while it is read, saving notices.
     let version = try FileVersion(of: url)
+    try beforeReading()
     try self.init(Data(contentsOf: url), version: version)
   }
 

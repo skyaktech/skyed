@@ -29,6 +29,13 @@ make check
 This runs every check. Changes reach `main` only through pull requests, and it must pass before you open one. CI runs the same command, but only when started by hand for now.
 
 ```sh
+make fuzz      # An hour of random input for loading, saving and find.
+make mutate    # Breaks the loading and saving code in hundreds of ways, to see if a test notices.
+```
+
+Run these after changing that code. `make check` only fuzzes for a few seconds. [005-tougher-tests.md](docs/decisions/005-tougher-tests.md) explains both.
+
+```sh
 make testdata
 ```
 

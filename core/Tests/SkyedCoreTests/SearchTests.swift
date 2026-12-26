@@ -158,6 +158,9 @@ final class SearchTests: XCTestCase {
     for (query, text) in [
       ("e", "e" + String(repeating: "\u{301}", count: 40_000)),
       ("👩", String(repeating: "👩\u{200D}", count: 10_000)),
+      // `make fuzz` found that this froze the find bar.
+      ("e" + String(repeating: "\u{301}\u{323}", count: 20_000), ""),
+      (String(repeating: "e\u{301}\u{323}\u{327}\u{334}\u{345}", count: 5_000), ""),
     ] {
       let time = try clock.measure {
         XCTAssertEqual(try Search(query).matches(in: text + "x" + query).count, 1)
@@ -313,6 +316,7 @@ final class SearchTests: XCTestCase {
     for (pattern, text) in [
       (#"\b"#, "foo"), (#"\b"#, "é👩é"), ("$", "a👩"), ("$", "a\n"), (#"\w*\b"#, "foo bar"),
       (#"\Bb"#, "ab b"), ("x*", "axx👩"), (".", "👩é"), (#"(?<=\n)"#, "a\nb\n"),
+      (#"a*\b"#, "a-a"), (#"\Ga |"#, "a ba "),  // `make fuzz` found these.
     ] {
       let search = try Search(pattern, isRegex: true)
       let matches = try search.matches(in: text)
@@ -322,6 +326,14 @@ final class SearchTests: XCTestCase {
           try search.replacement(for: match, in: text, with: "-"), "-", "\(pattern) \(match)")
       }
     }
+  }
+
+  func testReplaceOneWithTheEndOfTheLastMatch() throws {
+    XCTAssertNil(try Search(#"\Ga"#, isRegex: true).replacement(for: 1..<2, in: "ba", with: "x"))
+    let search = try Search(#"(\Ga)|a"#, isRegex: true)
+    XCTAssertEqual(try search.replaceAll(in: "ba", with: "$1")?.text, "")
+    XCTAssertEqual(try search.replacement(for: 1..<2, in: "ba", with: "$1"), "")
+    XCTAssertEqual(try search.replacement(for: 0..<1, in: "ab", with: "$1"), "a")
   }
 
   func testReplaceOneNeverSplitsAnEmoji() throws {

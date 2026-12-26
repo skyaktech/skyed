@@ -54,13 +54,16 @@ public struct Search: Sendable {
     guard match.lowerBound >= 0, match.upperBound <= units.length,
       !units.isInsidePair(match.lowerBound)
     else { return nil }
-    // `NSRegularExpression` doesn't find `\b` in an empty range at the end of the text.
-    var start = match.lowerBound
-    if start == units.length, start > 0 { start -= units.isInsidePair(start - 1) ? 2 : 1 }
+    // Starting at the match is fast. But `NSRegularExpression` misses a few matches unless it starts
+    // where `matches` did, such as the last one of `a*\b` in "a-a". And `\G` is where the last match
+    // ended, or where the search started.
+    let needsStart = isRegex && regex?.pattern.contains("\\G") == true
     var new: String?
-    try forEachMatch(in: text, from: start) {
-      if $0.range == NSRange(match) { new = template.text(for: $0, in: units) }
-      return $0.range.location < match.lowerBound
+    for start in needsStart ? [0] : [match.lowerBound, 0] where new == nil {
+      try forEachMatch(in: text, from: start) {
+        if $0.range == NSRange(match) { new = template.text(for: $0, in: units) }
+        return $0.range.location < match.lowerBound
+      }
     }
     return new
   }

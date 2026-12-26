@@ -30,6 +30,9 @@ let package = Package(
       resources: [.embedInCode("Highlighting/Queries")]),
     // Saves over and over until the tests kill it.
     .executableTarget(name: "SaveFixture", dependencies: ["SkyedCore"]),
+    // Tries random files, see `make fuzz`. `Coverage` tells it which code an input reached.
+    .target(name: "Coverage"),
+    .executableTarget(name: "Fuzz", dependencies: ["Coverage", "SkyedCore"]),
     .testTarget(
       name: "SkyedCoreTests", dependencies: ["SkyedCore", "SaveFixture"], exclude: ["Examples"]),
   ]
