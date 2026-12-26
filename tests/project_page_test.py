@@ -131,8 +131,12 @@ class ProjectPageTest(unittest.TestCase):
         for need in ("Apple silicon", "macOS 27", "Xcode 27", "accept its license", "xcode-select -s"):
             self.assertIn(need, before)
 
-    def test_every_limit_has_a_measured_number(self):
-        """Step 7.4 is the one that needs all of them to be met."""
+    def test_every_limit_is_met(self):
+        def number(cell):
+            """In ms, MB or %."""
+            value, unit = re.fullmatch(r"([\d.]+) ?(ms|s|MB|%)", cell).groups()
+            return float(value) * (1000 if unit == "s" else 1)
+
         def rows(markdown):
             cells = [[cell.strip() for cell in line.strip("|").split("|")]
                      for line in markdown.splitlines() if line.startswith("|")]
@@ -147,6 +151,7 @@ class ProjectPageTest(unittest.TestCase):
                 self.assertIn(name, measured)
                 self.assertRegex(measured[name][0], r"^[\d.]+( ms| s| MB|%)$")
                 self.assertEqual(measured[name][1], limit)
+                self.assertLessEqual(number(measured[name][0]), number(limit))
 
     def test_the_readme_leads_to_the_other_pages(self):
         for name in ("CONTRIBUTING.md", "LICENSE", LICENSES, "docs/icon.png"):

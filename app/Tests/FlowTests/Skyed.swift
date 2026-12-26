@@ -58,7 +58,21 @@ struct Skyed {
   private static let products = Bundle(for: Marker.self).bundleURL.deletingLastPathComponent()
   private final class Marker {}
 
+  private static let registry = URL(
+    filePath: "/System/Library/Frameworks/CoreServices.framework/Frameworks/"
+      + "LaunchServices.framework/Support/lsregister")
+
+  /// Whether macOS has this copy in its list of apps, where it stays after its files are gone.
+  func isRegistered() throws -> Bool {
+    let list = try Self.run(Self.registry, ["-dump", "Bundle"], in: URL(filePath: "/"))
+    try #require(list.status == 0)
+    // Much faster than looking for a `String`, because the list can have 100 MB.
+    return Data(list.output.utf8).range(of: Data(folder.lastPathComponent.utf8)) != nil
+  }
+
   func delete() {
+    // Otherwise macOS remembers every copy, and goes through them when the real Skyed starts.
+    _ = try? Self.run(Self.registry, ["-u", app.path], in: folder)
     try? FileManager.default.removeItem(at: folder)
     _ = Self.numbersInUse.withLock { $0.remove(number) }
   }
