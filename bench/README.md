@@ -47,6 +47,20 @@ With `--keys`, bench also sets `SKYED_BENCH_KEYS` to a file path. The app types 
 
 Typing comes before the memory reading, so take memory and idle CPU from a run without `--keys`. The keyboard itself isn't included.
 
+## If Skyed starts slowly on your Mac
+
+macOS keeps a list of all apps it has seen, also deleted ones. When an app starts, macOS compares it with every entry of the same name. Until step 7.4, each app test added a copy of Skyed and never removed it from the list. With 13,787 of them, the same build took 550 ms to show its text, and 305 to 335 ms after its folder was renamed to a name that wasn't in the list. Macs that never ran the tests don't have this problem.
+
+The tests now remove their copies. This removes the old ones:
+
+```sh
+lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+$lsregister -dump Bundle | sed -nE 's|^path: +(/.*/T/skyed-[0-9A-F-]{36}/Skyed\.app) \(0x[0-9a-f]+\)$|\1|p' |
+  tr '\n' '\0' | xargs -0 -n 500 $lsregister -u
+```
+
+Or measure a renamed copy, as the README's numbers of 26 December 2026 were.
+
 ## Why Swift
 
 It needs macOS calls for windows and processes, and Xcode already includes Swift. Except for the first text and key presses, which our own builds report, it measures apps from the outside, so it didn't favor either side of the bake-off.

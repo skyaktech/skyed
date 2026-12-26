@@ -191,4 +191,17 @@ import Testing
     #expect(help.output.contains("usage: skyed"))
     try #expect(skyed.processes().isEmpty)
   }
+
+  // MARK: The tests themselves
+
+  /// macOS goes through every app of this name when Skyed starts. Thousands of deleted copies made
+  /// the real one start 0.2 seconds later.
+  @Test func deletedCopiesAreForgotten() throws {
+    let copy = try Skyed()
+    let file = try copy.file("a.txt", Data("a".utf8))
+    _ = try copy.open([file], [.seeFile("a.txt")])
+    try #expect(copy.isRegistered())
+    copy.delete()
+    try #expect(!copy.isRegistered())
+  }
 }

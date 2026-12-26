@@ -280,5 +280,5 @@ Before you start, your Mac needs macOS 27 and Xcode 27. Check with `sw_vers` and
 
 | Decision | Needed by | What to know |
 |---|---|---|
-| Final check on the name | 7.4 | In use since step 1.1. No editor, Homebrew package or sizeable GitHub project called Skyed turned up. App Store and trademark searches are still to do. |
+| Final check on the name | 7.4 | In use since step 1.1. No editor, Homebrew package or sizeable GitHub project called Skyed turned up. On 26 December 2026, neither did Apple's App Store search or a web search. The official trademark registers are still to check: [USPTO](https://tmsearch.uspto.gov), [EUIPO](https://euipo.europa.eu/eSearch/). |
 | Homebrew's main list | After 1.0 | If you submit your own app, it needs 225 stars, 90 forks or 90 watchers. |
