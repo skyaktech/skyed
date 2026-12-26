@@ -222,6 +222,10 @@ class TrialTest(unittest.TestCase):
             self.assertRegex((WORKFLOWS / name).read_text() if (WORKFLOWS / name).exists() else "",
                              rf"(?m)^ +- run: {re.escape(command)}$")
 
+    def test_homebrew_checks_the_cask(self):
+        self.assertRegex(text(".github/workflows/try-download.yml"),
+                         r"make-cask\.sh 1\.2\.3 README\.md >skyed\.rb\n +- run: brew style skyed\.rb\n")
+
     def test_ci_tries_changes_to_the_cask(self):
         paths = re.findall(r"^      - (\S+)$", text(".github/workflows/try-download.yml"), re.M)
         for path in ("scripts/clean-mac.sh", "scripts/make-cask.sh", "scripts/try-homebrew.sh"):

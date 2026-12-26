@@ -49,9 +49,6 @@ brew --version
 if [ -n "$zip" ]; then
   tap=$(mktemp -d)
   mkdir "$tap/Casks"
-  ./scripts/make-cask.sh "$version" "$zip" >"$tap/Casks/skyed.rb"
-  brew style "$tap/Casks/skyed.rb"
-  echo "ok   - Homebrew has no complaints about the cask"
   git -C "$tap" init -q -b main
   offer "$version"
   brew tap skyaktech/tap "$tap"
@@ -101,6 +98,7 @@ if [ -n "$zip" ]; then
 fi
 
 brew uninstall --cask skyaktech/tap/skyed
+hash -r # Otherwise bash remembers where the command was.
 [ ! -e "$app" ] && ! command -v skyed || fail "Homebrew leaves Skyed behind"
 ! running || fail "Skyed is still running"
 echo "ok   - Homebrew removes Skyed again"
