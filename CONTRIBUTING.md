@@ -61,11 +61,22 @@ The icon is `app/Skyed.icon`, which opens in Icon Composer. That app comes with 
 For maintainers. The version is three numbers, such as 1.2.3.
 
 1. On an up-to-date `main`, run `make check` and `make fuzz`.
-2. Push a tag with a `v` before the version: `git tag v1.2.3 && git push origin v1.2.3`.
-3. CI builds the download, lets Apple check it, and opens it on a Mac that has never had Skyed. After 10 minutes or more, a draft is on the [Releases](https://github.com/skyaktech/skyed/releases) page.
-4. Download the zip from the draft with a browser, try the app and the `skyed` command, and publish the draft. If something is wrong, delete the draft and the tag before you push the tag again. Otherwise there are two drafts.
+2. Run `make release VERSION=1.2.3`. It builds and signs the app, waits until Apple has checked it, and uploads it as a draft to the [Releases](https://github.com/skyaktech/skyed/releases) page.
+3. CI opens the draft's download on a Mac that has never had Skyed. Wait until that [passes](https://github.com/skyaktech/skyed/actions/workflows/try-download.yml).
+4. Download the zip from the draft with a browser, try the app and the `skyed` command, and publish the draft. GitHub then makes the tag. If something is wrong, delete the draft and start again.
 
-The app gets its version from the tag, so there is no file to change. `make release VERSION=1.2.3` builds the zip on your Mac, but not signed. [007-releases.md](docs/decisions/007-releases.md) explains the choices, and how to renew the certificate.
+The app gets its version from the command, so there is no file to change.
+
+**Once on every Mac that makes releases:**
+
+1. Install a Developer ID Application certificate with its private key. `security find-identity -v -p codesigning` has to list it.
+2. Make an app-specific password for the Apple Account at [account.apple.com](https://account.apple.com), and save it in the keychain. This asks for that password:
+
+   ```sh
+   xcrun notarytool store-credentials skyed --apple-id <account> --team-id <team ID>
+   ```
+
+[007-releases.md](docs/decisions/007-releases.md) explains the choices.
 
 ## Pull requests
 

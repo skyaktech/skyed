@@ -119,7 +119,7 @@ Coverage shows which code ran, not whether a test would catch a bug. Step 6.3 ch
 
 CI is paused until version 1 is out, because it takes over 10 minutes and `make check` runs the same tests on your Mac. To run it anyway: `gh workflow run ci.yml --ref <branch>`. To turn it back on, restore the `pull_request` and `push` (to `main`) triggers in `ci.yml`, then make `check` a required status check again in the "Protect main" rule.
 
-The release workflow isn't paused. It runs for version tags, and for pull requests that change it, see [007-releases.md](docs/decisions/007-releases.md).
+The workflow that tries a download isn't paused, see [007-releases.md](docs/decisions/007-releases.md). `make release` starts it.
 
 ## How we work
 
@@ -267,7 +267,7 @@ Before you start, your Mac needs macOS 27 and Xcode 27. Check with `sw_vers` and
 
 - [x] **7.1 Project page.** Icon, README with measured numbers, contributing guide, third-party licenses.
   *Done when:* someone new can build Skyed from the README alone.
-- [x] **7.2 Release builds.** CI builds the app from a version tag, signed if you choose to (they are, see [007-releases.md](docs/decisions/007-releases.md)).
+- [x] **7.2 Release builds.** One command on your Mac builds the app, signs it, lets Apple check it and uploads it as a draft release. CI opens the download on a clean Mac.
   *Done when:* the download opens on a Mac that has never had Skyed.
 - [ ] **7.3 Homebrew.** Your own tap first.
   *Done when:* `brew install` works on a clean Mac.

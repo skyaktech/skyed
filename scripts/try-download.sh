@@ -1,7 +1,7 @@
 #!/bin/bash
 # Opens a downloaded Skyed on a Mac that has never had it, the way the README says.
 # usage: try-download.sh <zip> <folder for screenshots>
-# Only for the release workflow: it installs Skyed, and expects a Mac that is thrown away afterwards.
+# Only for CI: it installs Skyed, and expects a Mac that is thrown away afterwards.
 set -eu
 fail() { echo "FAIL - $1" >&2; exit 1; }
 [ "${GITHUB_ACTIONS:-}" = true ] || fail "this only runs on GitHub Actions"

@@ -1,7 +1,7 @@
-"""Checks step 7.2: `make release` makes a download that works on another Mac.
+"""Checks step 7.2: `make download` makes one that works on another Mac, and `make release` a draft with it.
 
-It can't open the app here, because this Mac may have a Skyed of its own. The release workflow opens the
-download on a Mac that has never had Skyed, see scripts/try-download.sh.
+It can't open the app here, because this Mac may have a Skyed of its own. CI opens the download on a Mac that
+has never had Skyed, see scripts/try-download.sh.
 """
 import os
 import plistlib
@@ -13,9 +13,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 VERSION = "12.34.56"  # Not one that Info.plist could have already.
-# The certificate and the key for Apple are only for real releases, so these tests do without.
-UNSIGNED = {name: value for name, value in os.environ.items() if name not in ("SIGN_AS", "NOTARY_KEY")}
-WORKFLOW = ROOT / ".github/workflows/release.yml"
+# The certificate is only for real releases, so these tests do without.
+UNSIGNED = {name: value for name, value in os.environ.items() if name != "SIGN_AS"}
+WORKFLOW = ROOT / ".github/workflows/try-download.yml"
 
 
 def run(*command, **options):
@@ -31,7 +31,7 @@ class DownloadTest(unittest.TestCase):
         cls.zip = ROOT / f"app/.build/Skyed-{VERSION}.zip"
         cls.zip.unlink(missing_ok=True)
         cls.addClassCleanup(cls.zip.unlink, missing_ok=True)
-        cls.result = run("make", "release", f"VERSION={VERSION}", env=UNSIGNED)
+        cls.result = run("make", "download", f"VERSION={VERSION}", env=UNSIGNED)
         # Finder and Homebrew use different tools to unpack it. The app has to survive both.
         cls.apps = []
         for name, command in (("ditto", ["ditto", "-x", "-k"]), ("unzip", ["unzip", "-q"])):
@@ -91,56 +91,124 @@ class VersionTest(unittest.TestCase):
     def test_only_accepts_three_numbers(self):
         for version in ("", "v1.2.3", "1.2", "1.2.3-beta", "1.2.3.4", "1.2.3/x", "1.2.3\n4"):
             with self.subTest(version):
-                result = subprocess.run([ROOT / "scripts/make-release.sh", version], capture_output=True,
+                result = subprocess.run([ROOT / "scripts/make-download.sh", version], capture_output=True,
                                         text=True)
                 self.assertEqual(result.returncode, 2, result.stderr)
                 self.assertIn("three numbers", result.stderr)
 
 
-class SigningTest(unittest.TestCase):
-    def test_does_not_sign_without_notarizing(self):
-        """macOS blocks that as much as an app without a certificate, but it would look finished."""
-        result = subprocess.run([ROOT / "scripts/make-release.sh", VERSION], capture_output=True, text=True,
-                                env={**UNSIGNED, "SIGN_AS": "Nobody"})
-        self.assertEqual(result.returncode, 2, result.stderr)
-        self.assertIn("NOTARY_KEY", result.stderr)
+class ReleaseTest(unittest.TestCase):
+    """Runs scripts/draft-release.sh in a small repository, with stand-ins for GitHub, Apple and the build."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory(prefix="skyed-draft-")
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name).resolve()
+        self.repository = self.folder / "skyed"
+        self.log = self.folder / "log"
+        self.log.touch()
+        self.environment = {
+            "HOME": str(self.folder), "PATH": f"{self.folder}/bin:/usr/bin:/bin", "LOG": str(self.log),
+            "GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.com",
+            "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.com"}
+        self.stand_in(self.folder / "bin/gh",
+                      'echo "gh $*" >>"$LOG"; case "$1 $2" in "release view") [ -e "$HOME/exists" ];; esac')
+        self.stand_in(self.folder / "bin/xcrun", 'echo "xcrun $*" >>"$LOG"; [ ! -e "$HOME/no-profile" ]')
+        self.stand_in(self.repository / "scripts/make-download.sh",
+                      'echo "build $1 as $SIGN_AS" >>"$LOG"; [ ! -e "$HOME/broken" ]')
+        script = ROOT / "scripts/draft-release.sh"
+        (self.repository / "scripts/draft-release.sh").write_text(script.read_text() if script.exists() else "")
+        self.git("init", "-q", "-b", "main")
+        self.git("init", "-q", "--bare", self.folder / "origin")
+        self.git("remote", "add", "origin", self.folder / "origin")
+        self.commit()
+        self.git("push", "-q", "origin", "main")
+
+    def stand_in(self, path, code):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"#!/bin/bash\n{code}\n")
+        path.chmod(0o755)
+
+    def git(self, *command):
+        return subprocess.run(["git", *command], cwd=self.repository, env=self.environment, check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    def commit(self):
+        self.git("add", "-A")
+        self.git("commit", "-q", "--allow-empty", "-m", "Test")
+
+    def release(self, version="1.2.3"):
+        result = subprocess.run(["bash", "scripts/draft-release.sh", version], cwd=self.repository,
+                                env=self.environment, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        return result, self.log.read_text()
+
+    def assert_refuses(self, reason, version="1.2.3"):
+        result, log = self.release(version)
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn(reason, result.stdout)
+        self.assertNotIn("release create", log)
+
+    def test_uploads_a_signed_draft_and_has_ci_try_it(self):
+        result, log = self.release()
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("build 1.2.3 as Developer ID Application\n", log)
+        created = re.search(r"gh release create .*", log)[0]
+        for part in ("v1.2.3 app/.build/Skyed-1.2.3.zip", "--draft", f"--target {self.git('rev-parse', 'HEAD')}"):
+            self.assertIn(part, created)
+        self.assertRegex(log.split(created)[1], r"gh workflow run try-download\.yml .*tag=v1\.2\.3")
+
+    def test_only_releases_what_is_on_main(self):
+        self.commit()
+        self.assert_refuses("main")
+
+    def test_does_not_release_changes_that_are_not_committed(self):
+        (self.repository / "new.txt").write_text("new")
+        self.assert_refuses("commit")
+
+    def test_does_not_replace_a_release(self):
+        (self.folder / "exists").touch()
+        self.assert_refuses("already")
+
+    def test_needs_the_password_for_apple_before_it_builds(self):
+        (self.folder / "no-profile").touch()
+        self.assert_refuses("CONTRIBUTING.md")
+        self.assertNotIn("build", self.log.read_text())
+
+    def test_uploads_nothing_if_the_build_or_apples_check_fails(self):
+        (self.folder / "broken").touch()
+        self.assert_refuses("")
+
+    def test_a_trial_can_come_from_a_branch(self):
+        self.git("checkout", "-q", "-b", "branch")
+        self.commit()
+        self.assert_refuses("push", "0.0.0")
+        self.git("push", "-q", "origin", "branch")
+        result, log = self.release("0.0.0")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("release create v0.0.0", log)
 
 
 class WorkflowTest(unittest.TestCase):
-    """Only a real tag can show that it works. These catch changes that would break it quietly."""
+    """Only a real run can show that it works. These catch changes that would break it quietly."""
 
     def setUp(self):
         self.workflow = WORKFLOW.read_text()
 
-    def job(self, name):
-        return re.search(rf"^  {name}:.*?\n(.*?)(?=^  \w|\Z)", self.workflow.split("\njobs:\n")[1], re.M | re.S)[1]
-
-    def test_runs_for_version_tags_and_for_changes_to_itself(self):
+    def test_runs_when_asked_and_for_changes_to_itself(self):
         trigger = re.search(r"^on:\n(.*?)^\S", self.workflow, re.M | re.S)[1]
-        self.assertRegex(trigger, r'(?m)^  push:\n    tags: \["v\*"\]$')
+        self.assertIn("  workflow_dispatch:\n", trigger)
         paths = re.findall(r"^      - (\S+)$", trigger.split("  pull_request:\n    paths:\n")[1], re.M)
-        self.assertIn(".github/workflows/release.yml", paths)
+        self.assertIn(".github/workflows/try-download.yml", paths)
         for path in paths:
             self.assertTrue((ROOT / path).exists(), path)
 
-    def test_the_draft_waits_until_the_download_opened(self):
-        self.assertIn("needs: build\n", self.job("open"))
-        self.assertIn("try-download.sh", self.job("open"))
-        self.assertIn("needs: open\n", self.job("draft"))
-        self.assertRegex(self.job("draft"), r"gh release create .*--draft")
-
-    def test_the_draft_has_the_version_of_the_tag(self):
-        """Any other zip has a different name, so the draft fails instead of having the wrong one."""
-        self.assertIn('version=${GITHUB_REF_NAME#v}', self.job("build"))
-        self.assertIn('"download/Skyed-${GITHUB_REF_NAME#v}.zip"', self.job("draft"))
-
-    def test_only_a_tag_makes_a_draft(self):
-        self.assertIn("if: github.ref_type == 'tag'\n", self.job("draft"))
-        self.assertEqual(self.workflow.count("contents: write"), 1)
-        self.assertIn("contents: write", self.job("draft"))
+    def test_has_no_secrets(self):
+        """The certificate stays on the maintainer's Mac."""
+        for workflow in (ROOT / ".github/workflows").iterdir():
+            self.assertNotIn("secrets.", workflow.read_text(), workflow.name)
 
     def test_the_download_has_to_be_notarized(self):
-        self.assertIn("SIGN_AS: Developer ID Application\n", self.job("build"))
+        self.assertIn("try-download.sh", self.workflow)
         self.assertIn("Notarized Developer ID", (ROOT / "scripts/try-download.sh").read_text())
 
     def test_actions_are_pinned_to_a_commit(self):

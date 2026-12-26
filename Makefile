@@ -1,4 +1,4 @@
-.PHONY: app bench check format-check fuzz fuzzer lint mutate release test test-app test-bench test-cli test-core test-fuzz \
+.PHONY: app bench check download format-check fuzz fuzzer lint mutate release test test-app test-bench test-cli test-core test-fuzz \
 	test-repository testdata
 
 # Where `make testdata` puts the sample files.
@@ -48,10 +48,15 @@ test-bench:
 app:
 	./app/build.sh
 
+# make download VERSION=1.2.3
+# Builds app/.build/Skyed-1.2.3.zip, but not signed.
+download:
+	./scripts/make-download.sh "$(VERSION)"
+
 # make release VERSION=1.2.3
-# Builds app/.build/Skyed-1.2.3.zip. CI does this for every version tag, see CONTRIBUTING.md.
+# Uploads a signed download as a draft. Only for maintainers, see CONTRIBUTING.md.
 release:
-	./scripts/make-release.sh "$(VERSION)"
+	./scripts/draft-release.sh "$(VERSION)"
 
 # Each test launches its own copy of the real app, in the background. Some open sample files.
 # The ones with big files and long lines run after the others, because each would slow down the rest.
