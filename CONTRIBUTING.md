@@ -17,7 +17,7 @@ make check
 
 This runs every check: formatting, lint, tests and coverage. The first time, it also makes about 260 MB of sample files in `testdata/`. Its tests open and close small windows in the background.
 
-It must pass on your Mac before you open a pull request, because CI is paused for now. If the formatting of Swift code is wrong, this fixes it:
+It must pass on your Mac before you open a pull request. CI then runs the same checks, split over several Macs, and has to pass before merging. If the formatting of Swift code is wrong, this fixes it:
 
 ```sh
 swift format --in-place --recursive app bench cli core
@@ -29,8 +29,8 @@ Some checks take too long for `make check`, so run them yourself:
 
 | When | Run | Takes |
 |---|---|---|
-| After a small change to loading, saving or find | `make fuzz SECONDS=600` | 10 minutes |
-| Before a release | `make fuzz` | 1 hour |
+| After a small change to loading, saving or find | `make fuzz` | 10 minutes |
+| Before a release | `make fuzz SECONDS=3600` | 1 hour |
 | After any change to loading or saving | `make mutate` | about 20 minutes |
 
 `make fuzz` feeds in random input, and `make mutate` breaks the code on purpose to see if a test notices. [005-tougher-tests.md](docs/decisions/005-tougher-tests.md) explains both. To measure speed and memory, see [bench/README.md](bench/README.md).
@@ -60,7 +60,7 @@ The icon is `app/Skyed.icon`, which opens in Icon Composer. That app comes with 
 
 For maintainers. The version is three numbers, such as 1.2.3.
 
-1. On an up-to-date `main`, run `make check` and `make fuzz`.
+1. On an up-to-date `main`, run `make check` and `make fuzz SECONDS=3600`.
 2. Run `make release VERSION=1.2.3`. It builds and signs the app, waits until Apple has checked it, and uploads it as a draft to the [Releases](https://github.com/skyaktech/skyed/releases) page.
 3. CI opens the draft's download on a Mac that has never had Skyed, and installs it with Homebrew on another. Wait until that [passes](https://github.com/skyaktech/skyed/actions/workflows/try-download.yml).
 4. Download the zip from the draft with a browser, try the app and the `skyed` command, and publish the draft. GitHub then makes the tag. If something is wrong, delete the draft and start again.

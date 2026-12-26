@@ -321,10 +321,15 @@ final class SavingTests: XCTestCase {
       }
     }
     for _ in 0..<20 { try saveBoth() }
-    let (files, blocks) = (openFiles().count, blocksInUse())
-    for _ in 0..<200 { try saveBoth() }
+    let files = openFiles().count
+    // A leak grows every time. But macOS sometimes sets something up in between, once.
+    let growth = try (0..<3).map { _ in
+      let blocks = blocksInUse()
+      for _ in 0..<200 { try saveBoth() }
+      return blocksInUse() - blocks
+    }
     XCTAssertLessThan(openFiles().count - files, 100)
-    XCTAssertLessThan(blocksInUse() - blocks, 100)
+    XCTAssertLessThan(growth.min()!, 100, "\(growth)")
   }
 
   // MARK: Saves that fail

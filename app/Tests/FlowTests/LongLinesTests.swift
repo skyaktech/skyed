@@ -20,7 +20,7 @@ import Testing
 
   /// Other programs can get in the way of one.
   private func isSmooth(_ seen: Seen) -> Bool {
-    seen.responseMilliseconds.count { $0 > 50 } <= 1
+    seen.responseMilliseconds.count { $0 > Skyed.noticeable } <= 1
   }
 
   /// The first row has the number of the line, and the others are the rest of it.

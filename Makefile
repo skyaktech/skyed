@@ -1,10 +1,10 @@
-.PHONY: app bench check download format-check fuzz fuzzer lint mutate release tap test test-app test-bench test-cli test-core test-fuzz \
+.PHONY: app bench check download format-check fuzz fuzzer lint mutate release tap test test-app test-app-big test-app-most test-bench test-cli test-core test-fuzz \
 	test-repository testdata
 
 # Where `make testdata` puts the sample files.
 TESTDATA = testdata
 
-# Everything CI runs.
+# Everything CI runs, but there several Macs share the work.
 check: format-check lint test
 
 format-check:
@@ -24,13 +24,14 @@ test-repository:
 	/usr/bin/python3 tests/project_page_test.py
 	/usr/bin/python3 tests/release_test.py
 	/usr/bin/python3 tests/homebrew_test.py
+	/usr/bin/python3 tests/ci_test.py
 
 # Loads every sample file, so it makes them first.
 test-core: testdata
 	swift test --package-path core --enable-code-coverage --parallel
 	./scripts/check-coverage.py "$$(swift test --package-path core --show-codecov-path)"
 
-# Tries random files for a few seconds only. `make fuzz` does it for an hour.
+# Tries random files for a few seconds only. `make fuzz` does it for longer.
 test-fuzz: fuzzer
 	/usr/bin/python3 tests/fuzz_test.py $(FUZZER)
 
@@ -67,9 +68,13 @@ tap:
 # Each test launches its own copy of the real app, in the background. Some open sample files.
 # The ones that minimize windows run first, because they fail if the Mac is too busy. The ones with big files
 # and long lines run after the others, because each would slow down the rest.
-test-app: testdata
+test-app: test-app-most test-app-big
+
+test-app-most: testdata
 	swift test --package-path app --only-use-versions-from-resolved-file --filter MinimizeTests
 	swift test --package-path app --only-use-versions-from-resolved-file --skip 'MinimizeTests|BigFilesTests|LongLinesTests'
+
+test-app-big: testdata
 	swift test --package-path app --only-use-versions-from-resolved-file --filter BigFilesTests
 	swift test --package-path app --only-use-versions-from-resolved-file --filter LongLinesTests
 
@@ -80,14 +85,16 @@ bench:
 	bench/.build/release/bench run "$(APP)" $(if $(FILE),--file "$(FILE)") $(ARGS)
 
 FUZZER = core/.build/fuzz/release/Fuzz
-SECONDS = 3600
+SECONDS = 600
 
 # Optimized, as Skyed is. It stops when memory is used wrongly, and it sees which code an input reaches.
 fuzzer:
 	swift build --package-path core -c release --scratch-path core/.build/fuzz --product Fuzz \
 		--sanitize address -Xswiftc -sanitize-coverage=edge,trace-pc-guard
 
-# Feeds random input to loading, saving and find, all three at once. Run it after changing one of them.
+# make fuzz SECONDS=3600
+# Feeds random input to loading, saving and find, all three at once, for 10 minutes or as long as you say.
+# Run it after changing one of them.
 # If it finds a crash, `$(FUZZER) load core/.build/fuzz/load.input` repeats it.
 fuzz: fuzzer
 	@for target in load save find; do \

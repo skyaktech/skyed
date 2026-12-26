@@ -19,10 +19,10 @@ class FuzzTest(unittest.TestCase):
 
     def fuzz(self, target, *arguments):
         return subprocess.run([FUZZER, target, str(self.input), *arguments], capture_output=True, text=True,
-                              timeout=60)
+                              timeout=90)
 
     def assert_finds(self, target, expected, message):
-        result = self.fuzz(target, "20")
+        result = self.fuzz(target, "60")  # Mostly a few seconds, but it depends on luck and on the Mac.
         self.assertNotEqual(result.returncode, 0, result.stdout)
         self.assertIn(message, result.stderr)
         self.assertEqual(self.input.read_bytes()[:len(expected)], expected)

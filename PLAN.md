@@ -117,9 +117,9 @@ Coverage shows which code ran, not whether a test would catch a bug. Step 6.3 ch
 
 **CI:** GitHub Actions on the `xcode-27` runner, which has macOS 27, Apple silicon, Xcode 27 and Rust. Its timings are noisy, so CI fails only on big jumps in speed or memory. The real numbers come from your Mac.
 
-CI is paused until version 1 is out, because it takes over 10 minutes and `make check` runs the same tests on your Mac. To run it anyway: `gh workflow run ci.yml --ref <branch>`. To turn it back on, restore the `pull_request` and `push` (to `main`) triggers in `ci.yml`, then make `check` a required status check again in the "Protect main" rule.
+It runs all of `make check` on every pull request and on `main`, split over four Macs at once, and a pull request can only be merged once that passes. It was paused from 25 December 2026 until 1.0 was out.
 
-The workflow that tries a download isn't paused, see [007-releases.md](docs/decisions/007-releases.md). `make release` starts it.
+Another workflow tries every download, see [007-releases.md](docs/decisions/007-releases.md). `make release` starts it.
 
 ## How we work
 

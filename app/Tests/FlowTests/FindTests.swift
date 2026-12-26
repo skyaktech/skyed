@@ -230,9 +230,10 @@ import Testing
     #expect(seen[4].text == "a")
   }
 
-  /// This takes about four seconds to search, and then finds every b.
+  /// This takes about a second to search, and more on CI's busy Macs. Then it finds every b. One more x
+  /// doubles the time.
   private static let quiteSlow = (
-    query: "(x+x+)+y|b", text: String(repeating: "x", count: 26) + "\nb\nb\nb\n"
+    query: "(x+x+)+y|b", text: String(repeating: "x", count: 24) + "\n\n\nb\nb\nb\n"
   )
 
   /// The replacement was worked out for the text before the edit.

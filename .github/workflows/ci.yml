@@ -1,19 +1,44 @@
 name: CI
 
-# Paused until version 1 is out: runs only when started by hand. PLAN.md says how to turn it back on.
 on:
+  pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  check: # When CI is on, the rule that protects `main` requires this job by name.
+  # Together these run all of `make check`, and tests/ci_test.py checks that. Each has its own Mac, because
+  # many tests measure time and fail if something else keeps the Mac busy.
+  part:
+    name: ${{ matrix.name }}
     runs-on: xcode-27
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - targets: format-check lint test-repository test-core test-cli
+            name: core
+          - targets: test-fuzz test-bench
+            name: fuzz and bench
+          - targets: test-app-most
+            name: app
+          - targets: test-app-big
+            name: app with big files
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: sw_vers
-      - run: make check
+      - run: make ${{ matrix.targets }}
+
+  check: # The rule that protects `main` requires this job by name.
+    needs: part
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: '[ "${{ needs.part.result }}" = success ]'
