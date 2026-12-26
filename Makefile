@@ -1,4 +1,4 @@
-.PHONY: app bench check download format-check fuzz fuzzer lint mutate release test test-app test-bench test-cli test-core test-fuzz \
+.PHONY: app bench check download format-check fuzz fuzzer lint mutate release tap test test-app test-bench test-cli test-core test-fuzz \
 	test-repository testdata
 
 # Where `make testdata` puts the sample files.
@@ -23,6 +23,7 @@ test-repository:
 	/usr/bin/python3 tests/mutate_test.py
 	/usr/bin/python3 tests/project_page_test.py
 	/usr/bin/python3 tests/release_test.py
+	/usr/bin/python3 tests/homebrew_test.py
 
 # Loads every sample file, so it makes them first.
 test-core: testdata
@@ -57,6 +58,11 @@ download:
 # Uploads a signed download as a draft. Only for maintainers, see CONTRIBUTING.md.
 release:
 	./scripts/draft-release.sh "$(VERSION)"
+
+# make tap VERSION=1.2.3
+# Has Homebrew install that version from now on. Only for maintainers, after publishing it.
+tap:
+	./scripts/update-tap.sh "$(VERSION)"
 
 # Each test launches its own copy of the real app, in the background. Some open sample files.
 # The ones that minimize windows run first, because they fail if the Mac is too busy. The ones with big files

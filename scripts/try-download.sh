@@ -3,31 +3,9 @@
 # usage: try-download.sh <zip> <folder for screenshots>
 # Only for CI: it installs Skyed, and expects a Mac that is thrown away afterwards.
 set -eu
-fail() { echo "FAIL - $1" >&2; exit 1; }
-[ "${GITHUB_ACTIONS:-}" = true ] || fail "this only runs on GitHub Actions"
+. "$(dirname "$0")/clean-mac.sh"
 screenshots=$2
 mkdir -p "$screenshots"
-app=/Applications/Skyed.app
-
-# Everything that can be read in the front window of a process.
-texts() {
-  osascript - "$1" <<'END'
-on run arguments
-  set found to ""
-  tell application "System Events" to tell window 1 of process (item 1 of arguments)
-    repeat with element in (entire contents as list)
-      try
-        if value of element is not missing value then set found to found & value of element & linefeed
-      end try
-    end repeat
-  end tell
-  return found
-end run
-END
-}
-# In any folder, because macOS runs a new app from a hidden one unless a person has dragged it somewhere.
-program=/Skyed.app/Contents/MacOS/Skyed
-running() { pgrep -f "$program" >/dev/null; }
 
 [ ! -e "$app" ] || fail "this Mac has Skyed already"
 echo "ok   - this Mac has never had Skyed"
@@ -55,8 +33,7 @@ echo "ok   - Apple has checked the app"
 open "$app" & # Waits until someone answers the question.
 sleep 10
 screencapture -x "$screenshots/1-question.png"
-texts CoreServicesUIAgent | grep "downloaded from the Internet" || fail "macOS doesn't ask the usual question"
-osascript -e 'tell application "System Events" to click button "Open" of window 1 of process "CoreServicesUIAgent"'
+answer_question
 wait $!
 sleep 5
 running || fail "Skyed doesn't open"
