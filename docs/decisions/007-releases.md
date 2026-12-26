@@ -2,23 +2,36 @@
 
 26 December 2026, step 7.2.
 
-## Not signed with an Apple account
+## Signed and checked by Apple
 
-A paid Apple Developer account costs about $99 a year. There is none yet, so macOS blocks a downloaded Skyed until the user clicks Open Anyway in System Settings. The README and every release say how.
+Releases are signed with a Developer ID certificate and checked by Apple ("notarized"). So macOS only asks once whether to open Skyed. Without that, it blocks a download until the user allows it in System Settings, and Homebrew's main list wouldn't accept Skyed.
 
-The app still has a signature, but one without a name ("ad hoc"). Without a valid one, macOS says that the app is damaged, and there is no way to open it anyway.
+- **The certificate is Nebojsa Jakovljevic's**, because the Apple account belongs to a person. That name is in every download. Showing Skyak Tech needs an account for an organization.
+- **It expires on 25 January 2028.** Older downloads keep working, because their signature says when it was made.
+- **`make app` doesn't use it**, so anyone can build Skyed.
 
-With an account, two things change: `app/build.sh` signs with it, and `scripts/make-release.sh` sends the app to Apple to be checked ("notarized") before it makes the zip. Then the steps about System Settings can go.
+CI has five secrets:
+
+| Secret | What it is |
+|---|---|
+| `DEVELOPER_ID_P12` | The certificate with its private key, exported from Keychain Access, in Base64 |
+| `DEVELOPER_ID_P12_PASSWORD` | The password chosen for that export |
+| `NOTARY_KEY` | The `.p8` file of a team key for App Store Connect, with the role Developer |
+| `NOTARY_KEY_ID`, `NOTARY_ISSUER` | The two IDs that App Store Connect shows for that key |
+
+To renew the certificate, the Account Holder makes a new one at developer.apple.com. Then replace the first two secrets.
+
+Anyone who can push a branch here can use these secrets, so be careful with whom you give that right. Pull requests from forks don't get them.
 
 ## How it works
 
 `.github/workflows/release.yml` runs when a tag such as `v1.2.3` is pushed:
 
-1. **Build** the app with the version of the tag, and zip it.
-2. **Open** it on another Mac. GitHub starts every job on a new one, so that Mac has never had Skyed. `scripts/try-download.sh` marks the zip as downloaded, unpacks it as Finder does, and checks that macOS shows the warning. Then it opens a file with the `skyed` command and reads the text in the window. Screenshots are kept with the run.
+1. **Build** the app with the version of the tag, sign it, let Apple check it, and zip it.
+2. **Open** it on another Mac. GitHub starts every job on a new one, so that Mac has never had Skyed. `scripts/try-download.sh` marks the zip as downloaded, unpacks it as Finder does, and checks that macOS asks no more than whether to open it, and clicks Open. Then it opens a file with the `skyed` command and reads the text in the window. Screenshots are kept with the run.
 3. **Draft** a release with the zip. Only a person can publish it.
 
-Pull requests that change the workflow or its scripts run the first two steps, although the rest of CI is paused. `make check` can't do this, because your Mac has had Skyed.
+Pull requests from this repository that change the workflow or its scripts run the first two steps, although the rest of CI is paused. `make check` can't do this, because your Mac has had Skyed.
 
 - **A zip and not a disk image:** Homebrew takes both, and a zip needs no extra tools.
 - **The tag is the only place with the version.** Nothing can disagree with it, and a release needs no pull request.
@@ -35,5 +48,4 @@ Only CI uses them, so they cost Skyed nothing. Both are from GitHub, have the MI
 
 ## What the test can't check
 
-- **Clicking Open Anyway.** It needs a password. The test sets the mark that approved apps have instead.
-- **Whether macOS blocks the `skyed` command.** The command keeps the mark of a download, because only the app gets approved. On GitHub's Macs it runs, but there it also runs before the app is approved. They may be less strict with commands than other Macs, so try the command by hand before publishing.
+**Whether macOS lets the `skyed` command run on other Macs.** GitHub's Macs also run it before the app is allowed, so they may be less strict with commands. Apple has checked the command too, but try it by hand before publishing.

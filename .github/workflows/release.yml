@@ -3,7 +3,7 @@ name: Release
 # Builds the download of a version when its tag is pushed, such as v1.2.3. It ends with a draft, which only
 # the maintainers see. CONTRIBUTING.md says how to publish it.
 # Pull requests that change how this works try it out, without a draft. `make check` can't, because it needs a
-# Mac that has never had Skyed.
+# Mac that has never had Skyed. Those from forks don't, because they don't get the certificate.
 on:
   push:
     tags: ["v*"]
@@ -20,13 +20,36 @@ permissions:
 
 jobs:
   build:
+    if: github.ref_type == 'tag' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: xcode-27
-    timeout-minutes: 20
+    timeout-minutes: 45 # Apple's check mostly takes a few minutes, but not always.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: |
+      - name: Get the certificate and the key
+        env:
+          CERTIFICATE: ${{ secrets.DEVELOPER_ID_P12 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+        run: |
+          keychain=$RUNNER_TEMP/release.keychain-db
+          password=$(uuidgen)
+          printf %s "$NOTARY_KEY" >"$RUNNER_TEMP/notary.p8"
+          printf %s "$CERTIFICATE" | base64 -d >"$RUNNER_TEMP/certificate.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings "$keychain" # It never locks itself.
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          rm "$RUNNER_TEMP/certificate.p12"
+          security find-identity -v -p codesigning "$keychain" | grep "Developer ID Application"
+      - env:
+          SIGN_AS: Developer ID Application
+          NOTARY_KEY: ${{ runner.temp }}/notary.p8
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
+        run: |
           if [ "$GITHUB_REF_TYPE" = tag ]; then version=${GITHUB_REF_NAME#v}; else version=0.0.0; fi
           make release VERSION="$version"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

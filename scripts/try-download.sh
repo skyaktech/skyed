@@ -45,21 +45,22 @@ codesign --verify --deep --strict "$app" || fail "macOS would say that the app i
 echo "ok   - unpacks to an app that isn't damaged"
 
 spctl --status | grep -q "assessments enabled" || fail "this Mac doesn't check downloads"
-open "$app" & # Waits until someone answers the warning.
-sleep 10
-screencapture -x "$screenshots/1-blocked.png"
-! running || fail "macOS didn't block it, so this Mac isn't like a new one"
-texts CoreServicesUIAgent | grep "Not Opened" || fail "there is no warning"
-osascript -e 'tell application "System Events" to click button "Done" of window 1 of process "CoreServicesUIAgent"'
-wait $! || true
-echo "ok   - macOS blocks it at first, with the warning that the README describes"
+spctl --assess --type execute -vv "$app" 2>&1 | tee /dev/stderr | grep -q "source=Notarized Developer ID" ||
+  fail "Apple hasn't checked this app"
+xcrun stapler validate "$app" || fail "the app only opens with a network"
+echo "ok   - Apple has checked the app"
 
-# Open Anyway in System Settings needs a password, so it can't be clicked here. This is what it leaves
-# behind: a mark that says "approved" on the app and its program. All other files keep the old one.
-for file in "$app" "$app/Contents/MacOS/Skyed"; do
-  mark=$(xattr -p com.apple.quarantine "$file")
-  xattr -w com.apple.quarantine "01c1;${mark#*;}" "$file"
-done
+open "$app" & # Waits until someone answers the question.
+sleep 10
+screencapture -x "$screenshots/1-question.png"
+texts CoreServicesUIAgent | grep "downloaded from the Internet" || fail "macOS doesn't ask the usual question"
+osascript -e 'tell application "System Events" to click button "Open" of window 1 of process "CoreServicesUIAgent"'
+wait $!
+sleep 5
+running || fail "Skyed doesn't open"
+echo "ok   - macOS only asks once whether to open it"
+pkill -f "$app/Contents/MacOS/Skyed"
+sleep 2
 
 echo 'fn main() { println!("Skyed opened me"); }' >~/hello.rs
 "$app/Contents/Helpers/skyed" ~/hello.rs

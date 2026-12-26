@@ -62,10 +62,10 @@ For maintainers. The version is three numbers, such as 1.2.3.
 
 1. On an up-to-date `main`, run `make check` and `make fuzz`.
 2. Push a tag with a `v` before the version: `git tag v1.2.3 && git push origin v1.2.3`.
-3. CI builds the download and opens it on a Mac that has never had Skyed. After about 10 minutes, a draft is on the [Releases](https://github.com/skyaktech/skyed/releases) page.
+3. CI builds the download, lets Apple check it, and opens it on a Mac that has never had Skyed. After 10 minutes or more, a draft is on the [Releases](https://github.com/skyaktech/skyed/releases) page.
 4. Download the zip from the draft with a browser, try the app and the `skyed` command, and publish the draft. If something is wrong, delete the draft and the tag before you push the tag again. Otherwise there are two drafts.
 
-The app gets its version from the tag, so there is no file to change. `make release VERSION=1.2.3` builds the same zip on your Mac. [007-releases.md](docs/decisions/007-releases.md) explains the choices.
+The app gets its version from the tag, so there is no file to change. `make release VERSION=1.2.3` builds the zip on your Mac, but not signed. [007-releases.md](docs/decisions/007-releases.md) explains the choices, and how to renew the certificate.
 
 ## Pull requests
 

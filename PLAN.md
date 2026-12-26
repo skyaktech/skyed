@@ -267,7 +267,7 @@ Before you start, your Mac needs macOS 27 and Xcode 27. Check with `sw_vers` and
 
 - [x] **7.1 Project page.** Icon, README with measured numbers, contributing guide, third-party licenses.
   *Done when:* someone new can build Skyed from the README alone.
-- [x] **7.2 Release builds.** CI builds the app from a version tag, signed if you choose to (see below).
+- [x] **7.2 Release builds.** CI builds the app from a version tag, signed if you choose to (they are, see [007-releases.md](docs/decisions/007-releases.md)).
   *Done when:* the download opens on a Mac that has never had Skyed.
 - [ ] **7.3 Homebrew.** Your own tap first.
   *Done when:* `brew install` works on a clean Mac.
@@ -281,5 +281,4 @@ Before you start, your Mac needs macOS 27 and Xcode 27. Check with `sw_vers` and
 | Decision | Needed by | What to know |
 |---|---|---|
 | Final check on the name | 7.4 | In use since step 1.1. No editor, Homebrew package or sizeable GitHub project called Skyed turned up. App Store and trademark searches are still to do. |
-| Paid Apple Developer account, about $99 a year | 7.2 | Without it, macOS blocks the downloaded app until the user allows it in System Settings, and Homebrew's main list won't accept it. |
 | Homebrew's main list | After 1.0 | If you submit your own app, it needs 225 stars, 90 forks or 90 watchers. |

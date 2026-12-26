@@ -3,6 +3,7 @@
 It can't open the app here, because this Mac may have a Skyed of its own. The release workflow opens the
 download on a Mac that has never had Skyed, see scripts/try-download.sh.
 """
+import os
 import plistlib
 import re
 import subprocess
@@ -12,6 +13,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 VERSION = "12.34.56"  # Not one that Info.plist could have already.
+# The certificate and the key for Apple are only for real releases, so these tests do without.
+UNSIGNED = {name: value for name, value in os.environ.items() if name not in ("SIGN_AS", "NOTARY_KEY")}
 WORKFLOW = ROOT / ".github/workflows/release.yml"
 
 
@@ -28,7 +31,7 @@ class DownloadTest(unittest.TestCase):
         cls.zip = ROOT / f"app/.build/Skyed-{VERSION}.zip"
         cls.zip.unlink(missing_ok=True)
         cls.addClassCleanup(cls.zip.unlink, missing_ok=True)
-        cls.result = run("make", "release", f"VERSION={VERSION}")
+        cls.result = run("make", "release", f"VERSION={VERSION}", env=UNSIGNED)
         # Finder and Homebrew use different tools to unpack it. The app has to survive both.
         cls.apps = []
         for name, command in (("ditto", ["ditto", "-x", "-k"]), ("unzip", ["unzip", "-q"])):
@@ -64,6 +67,12 @@ class DownloadTest(unittest.TestCase):
             result = run("codesign", "--verify", "--deep", "--strict", app)
             self.assertEqual(result.returncode, 0, result.stdout)
 
+    def test_the_app_can_be_notarized(self):
+        """Apple only accepts programs with the hardened runtime."""
+        for name in ("MacOS/Skyed", "Helpers/skyed"):
+            details = run("codesign", "--display", "--verbose", self.apps[0] / "Contents" / name).stdout
+            self.assertRegex(details, r"flags=\S*\bruntime\b", name)
+
     def test_it_needs_nothing_that_only_a_developer_has(self):
         for name in ("MacOS/Skyed", "Helpers/skyed"):
             program = self.apps[0] / "Contents" / name
@@ -86,6 +95,15 @@ class VersionTest(unittest.TestCase):
                                         text=True)
                 self.assertEqual(result.returncode, 2, result.stderr)
                 self.assertIn("three numbers", result.stderr)
+
+
+class SigningTest(unittest.TestCase):
+    def test_does_not_sign_without_notarizing(self):
+        """macOS blocks that as much as an app without a certificate, but it would look finished."""
+        result = subprocess.run([ROOT / "scripts/make-release.sh", VERSION], capture_output=True, text=True,
+                                env={**UNSIGNED, "SIGN_AS": "Nobody"})
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("NOTARY_KEY", result.stderr)
 
 
 class WorkflowTest(unittest.TestCase):
@@ -121,6 +139,10 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(self.workflow.count("contents: write"), 1)
         self.assertIn("contents: write", self.job("draft"))
 
+    def test_the_download_has_to_be_notarized(self):
+        self.assertIn("SIGN_AS: Developer ID Application\n", self.job("build"))
+        self.assertIn("Notarized Developer ID", (ROOT / "scripts/try-download.sh").read_text())
+
     def test_actions_are_pinned_to_a_commit(self):
         actions = re.findall(r"uses: (\S+)", self.workflow)
         self.assertGreater(len(actions), 0)
@@ -129,11 +151,14 @@ class WorkflowTest(unittest.TestCase):
 
 
 class InstructionsTest(unittest.TestCase):
-    def test_they_say_how_to_open_an_app_that_apple_does_not_know(self):
+    def test_they_need_no_detour_through_the_settings(self):
+        """Apple checks every release, so nobody should learn to click past a warning."""
         for name in ("README.md", ".github/release-notes.md"):
             text = (ROOT / name).read_text()
-            for needed in ("Applications", "System Settings", "Privacy & Security", "Open Anyway"):
+            for needed in ("Applications", "click Open"):
                 self.assertIn(needed, text, name)
+            for obsolete in ("Open Anyway", "System Settings"):
+                self.assertNotIn(obsolete, text, name)
 
 
 if __name__ == "__main__":
