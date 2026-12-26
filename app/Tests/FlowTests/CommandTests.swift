@@ -164,8 +164,11 @@ import Testing
     let link = skyed.folder.appending(path: "link")
     try FileManager.default.createSymbolicLink(at: link, withDestinationURL: skyed.command)
     let called = skyed.folder.appending(path: "called")
-    // If the second call opened another dialog, that one would still be there after cancelling.
-    _ = try skyed.run([.see(.dialog), .wait(path: called.path), .cancel, .quit]) {
+    // If the second call opened another dialog, that one would still be there after cancelling. Skyed can
+    // get that call after the command is done. If it came after cancelling, a new dialog would be right.
+    _ = try skyed.run([
+      .see(.dialog), .wait(path: called.path), .seeDialogAgain, .cancel, .quit,
+    ]) {
       try #expect(skyed.command(through: link) == done, "Also works through a link")
       try #expect(skyed.command() == done)
       try #expect(skyed.processes().count == 1)

@@ -38,6 +38,7 @@ public func start() {
     class_getInstanceMethod(NSWindow.self, #selector(NSWindow.noteAndMakeKeyAndOrderFront))!)
   MainActor.assumeIsolated {
     Dialog.install()
+    MacOSDock.watch()
     recordDrawing()
   }
   // After every step, because the last one can quit Skyed.
@@ -103,6 +104,7 @@ extension NSWindow {
     putInFront.append(self)
   }
   @objc fileprivate func noteAndMakeKeyAndOrderFront(_ sender: Any?) {
+    if self is NSSavePanel, isVisible { Dialog.wasPutInFrontAgain = true }
     noteInFront()
     noteAndMakeKeyAndOrderFront(sender)  // The original, because the two are exchanged.
   }
@@ -151,6 +153,8 @@ public enum Step: Codable, Sendable {
   case choose(path: String)
   /// Closes the Open or Save dialog that is showing.
   case cancel
+  /// Waits until Skyed has put the dialog that is showing in front once more.
+  case seeDialogAgain
   /// Puts text on the clipboard that Skyed uses during the tests.
   case copy(String)
   /// Presses a button in the alert that is showing.
@@ -304,11 +308,12 @@ private func run(_ step: Step) throws -> Seen? {
       return window.map { _ in true }
     }
   case .minimize(let title):
-    try waitFor("\(title) to be minimized") {
+    let window = try waitFor("the window \(title)") {
       let window = NSApp.windows.first { $0.title == title }
       window?.miniaturize(nil)
-      return window?.isMiniaturized == true ? true : nil
+      return window
     }
+    try waitFor("\(title) to be minimized") { MacOSDock.has(window) ? true : nil }
   case .closeWindow:
     try onMain { NSApp.keyWindow!.standardWindowButton(.closeButton)!.performClick(nil) }
   case .closeTab(let title):
@@ -345,6 +350,8 @@ private func run(_ step: Step) throws -> Seen? {
   case .cancel:
     try waitFor("a dialog") { Dialog.answer(nil) }
     try waitFor("the dialog to close") { Dialog.showing == nil ? true : nil }
+  case .seeDialogAgain:
+    try waitFor("the dialog to be put in front again") { Dialog.wasPutInFrontAgain ? true : nil }
   case .copy(let text):
     try onMain {
       NSPasteboard.general.clearContents()
@@ -519,12 +526,52 @@ private func memoryMB() -> Double {
   return Double(info.phys_footprint) / 1_048_576
 }
 
+// MARK: Minimized windows
+
+/// Knows when windows have arrived in the Dock, and when they are back. That can take 10 seconds if the Mac
+/// is busy. After 8, AppKit goes on, and `isMiniaturized` is wrong until the window has arrived.
+@MainActor private enum MacOSDock {
+  private static var windows: Set<ObjectIdentifier> = []
+  private static var onTheirWay: Set<ObjectIdentifier> = []
+
+  static func has(_ window: NSWindow) -> Bool { windows.contains(ObjectIdentifier(window)) }
+
+  /// Whether a window is on its way there or back.
+  static var isBusy: Bool {
+    !onTheirWay.isEmpty || NSApp.windows.contains { has($0) && $0.isVisible }
+  }
+
+  static func watch() {
+    observe(NSWindow.willMiniaturizeNotification) { onTheirWay.insert($0) }
+    observe(NSWindow.didMiniaturizeNotification) {
+      onTheirWay.remove($0)
+      windows.insert($0)
+    }
+    observe(NSWindow.didDeminiaturizeNotification) { windows.remove($0) }
+    // A new window can get the identifier of one that is gone.
+    observe(NSWindow.willCloseNotification) {
+      onTheirWay.remove($0)
+      windows.remove($0)
+    }
+  }
+
+  private static func observe(
+    _ name: Notification.Name, _ body: @escaping @MainActor (ObjectIdentifier) -> Void
+  ) {
+    NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) {
+      let window = ObjectIdentifier($0.object as! NSWindow)
+      MainActor.assumeIsolated { body(window) }
+    }
+  }
+}
+
 // MARK: Dialogs
 
 /// The Open and Save dialogs run in another process, which only takes real clicks and keys. So this
 /// closes the dialog with Cancel and tells Skyed that the person picked a file.
 @MainActor private enum Dialog {
   static var answer: URL?
+  static var wasPutInFrontAgain = false
 
   static var showing: NSSavePanel? {
     NSApp.windows.lazy.compactMap { $0 as? NSSavePanel }.first { $0.isVisible }
@@ -669,6 +716,7 @@ func press(
 }
 
 @MainActor private func look(for expected: Step.Expected) -> Seen? {
+  guard !MacOSDock.isBusy else { return nil }
   let alert = alert()
   let windows = NSApp.visibleWindows.filter { !($0 is NSPanel) }
   let dialog = Dialog.showing
