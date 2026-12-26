@@ -64,7 +64,7 @@ For maintainers. The version is three numbers, such as 1.2.3.
 2. Run `make release VERSION=1.2.3`. It builds and signs the app, waits until Apple has checked it, and uploads it as a draft to the [Releases](https://github.com/skyaktech/skyed/releases) page.
 3. CI opens the draft's download on a Mac that has never had Skyed, and installs it with Homebrew on another. Wait until that [passes](https://github.com/skyaktech/skyed/actions/workflows/try-download.yml).
 4. Download the zip from the draft with a browser, try the app and the `skyed` command, and publish the draft. GitHub then makes the tag. If something is wrong, delete the draft and start again.
-5. Run `make tap VERSION=1.2.3`, so that Homebrew installs the new version. CI then runs the README's command on a Mac that has never had Skyed. Check that this [passes](https://github.com/skyaktech/skyed/actions/workflows/try-homebrew.yml) too.
+5. Right after that, run `make tap VERSION=1.2.3`, so that Homebrew installs the new version. CI then runs the README's command on a Mac that has never had Skyed. Check that this [passes](https://github.com/skyaktech/skyed/actions/workflows/try-homebrew.yml) too.
 
 The app gets its version from the command, so there is no file to change.
 
@@ -78,7 +78,7 @@ The app gets its version from the command, so there is no file to change.
    xcrun notarytool store-credentials skyed --apple-id <account> --team-id <team ID>
    ```
 
-**Only once**, before the first `make tap`, make the repository where Homebrew looks for Skyed:
+**Only once**, before the first release, make the repository where Homebrew looks for Skyed:
 
 ```sh
 gh repo create skyaktech/homebrew-tap --public --add-readme --description "Homebrew tap of Skyak Tech"

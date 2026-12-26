@@ -166,7 +166,7 @@ class TapTest(unittest.TestCase):
         self.assertEqual(self.tap("show", "main:README.md"), "A tap\n")
         log = self.log.read_text()
         self.assertIn("https://github.com/skyaktech/skyed/releases/download/v1.2.3/Skyed-1.2.3.zip", log)
-        self.assertRegex(log, r"gh workflow run try-homebrew\.yml .*--repo skyaktech/skyed")
+        self.assertRegex(log, r"gh workflow run try-homebrew\.yml .*--repo skyaktech/skyed .*version=1\.2\.3")
 
     def test_replaces_the_version_before(self):
         for version in ("1.2.3", "1.2.4"):
@@ -218,7 +218,7 @@ class TrialTest(unittest.TestCase):
 
     def test_ci_tries_drafts_and_the_real_tap(self):
         for name, command in (("try-download.yml", "./scripts/try-homebrew.sh screenshots download/Skyed-*.zip"),
-                              ("try-homebrew.yml", "./scripts/try-homebrew.sh screenshots")):
+                              ("try-homebrew.yml", './scripts/try-homebrew.sh screenshots "$VERSION"')):
             self.assertRegex((WORKFLOWS / name).read_text() if (WORKFLOWS / name).exists() else "",
                              rf"(?m)^ +- run: {re.escape(command)}$")
 

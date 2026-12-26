@@ -24,7 +24,7 @@ else
   git -C "$folder/tap" commit -q -m "skyed $version"
   git -C "$folder/tap" push -q origin HEAD:main
 fi
-gh workflow run try-homebrew.yml --ref main --repo skyaktech/skyed ||
+gh workflow run try-homebrew.yml --ref main --repo skyaktech/skyed -f "version=$version" ||
   fail "The tap has the new version, but CI couldn't start to try it."
 echo "CI now installs Skyed with Homebrew on a Mac that has never had it:"
 echo "https://github.com/skyaktech/skyed/actions/workflows/try-homebrew.yml"

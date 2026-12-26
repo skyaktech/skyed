@@ -269,7 +269,7 @@ Before you start, your Mac needs macOS 27 and Xcode 27. Check with `sw_vers` and
   *Done when:* someone new can build Skyed from the README alone.
 - [x] **7.2 Release builds.** One command on your Mac builds the app, signs it, lets Apple check it and uploads it as a draft release. CI opens the download on a clean Mac.
   *Done when:* the download opens on a Mac that has never had Skyed.
-- [ ] **7.3 Homebrew.** Your own tap first.
+- [x] **7.3 Homebrew.** Your own tap first.
   *Done when:* `brew install` works on a clean Mac.
 - [ ] **7.4 Publish 1.0.**
   *Done when:* every limit is met and there are no known bugs that lose text.

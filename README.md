@@ -45,7 +45,7 @@ You need a Mac with Apple silicon and macOS 27 or newer.
 brew install skyaktech/tap/skyed
 ```
 
-macOS asks once whether you are sure, so click Open. If you installed Skyed in another way before, first move it from Applications to the Trash. `brew upgrade` gets new versions. If you have unsaved changes then, Skyed asks about them.
+macOS asks once whether you are sure, so click Open. If you installed Skyed in another way before, first move it from Applications to the Trash. `brew upgrade` gets new versions. It restarts Skyed, which first asks about unsaved changes, so save your work before.
 
 **Without Homebrew:**
 
