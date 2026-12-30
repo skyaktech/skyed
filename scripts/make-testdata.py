@@ -212,6 +212,42 @@ tags = ["@w", "sample"]
     score: @v.25
     tags: [@w, sample]
 """], "# ", "\n", ""),
+    "shell": ("sh", "#!/bin/sh\n", ["""\
+# Print the @w entry for @s.
+show_@n() {
+  if [ "$1" -gt @v ]; then
+    printf '%s: %s\\n' "@s" "$1"
+  fi
+}
+
+"""], "# ", "\n", ""),
+    "python": ("py", "", ["""\
+# A label for the @w group.
+def label_@n(name="@s", score=@v):
+    if score > 0:
+        return f"{name}: {score}"
+    return None
+
+"""], "# ", "\n", ""),
+    "css": ("css", "", ["""\
+/* @w theme */
+.item-@n::before {
+  content: "@s";
+  color: #369;
+  margin: 0 @vpx;
+}
+
+"""], "/* ", " */\n", ""),
+    "swift": ("swift", "", ["""\
+// A @w account.
+struct User@n {
+    let name = "@s"
+    func label(score: Int = @v) -> String {
+        return "\\(name): \\(score)"
+    }
+}
+
+"""], "// ", "\n", ""),
 }
 
 ENCODING_TEXT = (

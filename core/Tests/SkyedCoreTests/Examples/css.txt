@@ -1,0 +1,8 @@
+«comment /* Small screens */»
+«keyword @media» («property max-width»: «number 600px») {
+  «tag a».«type link»:«attribute hover», #«type main» {
+    «property color»: «constant #123abc» «keyword !important»;
+    «property content»: «string "Hello"»;
+    «property opacity»: «number 0.5»;
+  }
+}

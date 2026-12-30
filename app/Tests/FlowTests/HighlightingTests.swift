@@ -24,16 +24,37 @@ import Testing
   func configurationFiles(_ ext: String) throws {
     let separator = ext == "toml" ? " = " : ": "
     let text = "name\(separator)\"Skyed\"\nport\(separator)80\nactive\(separator)true # ok\n"
-    let file = try skyed.file("settings.\(ext)", Data(text.utf8))
     let colors: [Step] = [
       .seeColor(of: "name", "property"), .seeColor(of: "\"Skyed\"", Self.string),
       .seeColor(of: "80", Self.number), .seeColor(of: "true", Self.number),
       .seeColor(of: "# ok", Self.comment),
     ]
+    try checkColors(colors, in: text, ext: ext, commenting: "name", with: "# ")
+  }
+
+  @Test(arguments: ["sh", "bash", "zsh", "py", "pyi", "pyw", "css", "swift"])
+  func sourceFiles(_ ext: String) throws {
+    let (text, prefix, word, color): (String, String, String, String)
+    switch ext {
+    case "css":
+      (text, prefix, word, color) = ("a { content: \"Hi\"; } /**/", "/* ", "content", "property")
+    case "swift": (text, prefix, word, color) = ("let s = \"Hi\"", "// ", "let", Self.keyword)
+    case "py", "pyi", "pyw":
+      (text, prefix, word, color) = ("def hi(): return \"Hi\"", "# ", "def", Self.keyword)
+    default: (text, prefix, word, color) = ("echo \"Hi\"", "# ", "echo", "function")
+    }
+    let colors: [Step] = [.seeColor(of: word, color), .seeColor(of: "\"Hi\"", Self.string)]
+    try checkColors(colors, in: text, ext: ext, commenting: word, with: prefix)
+  }
+
+  private func checkColors(
+    _ colors: [Step], in text: String, ext: String, commenting word: String, with prefix: String
+  ) throws {
+    let file = try skyed.file("source.\(ext)", Data(text.utf8))
     let steps: [[Step]] = [
       [.see(.window)], colors,
-      [.type("# "), .seeColor(of: "name", Self.comment), .press("cmd+z")], colors,
-      saveAs("plain.txt"), [.seeColor(of: "name", nil)], saveAs("copy.\(ext)"), colors,
+      [.type(prefix), .seeColor(of: word, Self.comment), .press("cmd+z")], colors,
+      saveAs("plain.txt"), [.seeColor(of: word, nil)], saveAs("copy.\(ext)"), colors,
     ]
     _ = try skyed.open([file], steps.flatMap(\.self))
     #expect(try Data(contentsOf: skyed.folder.appending(path: "copy.\(ext)")) == Data(text.utf8))

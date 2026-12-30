@@ -1,0 +1,9 @@
+«keyword import» Foundation
+«keyword struct» «type User» {
+  «keyword let» name: «type String»
+  «keyword func» «function greet»(count: «type Int» = «number 1») -> «type String» {
+    «comment // Say hello»
+    «keyword return» «string "Hello \(»name«string )!"»
+  }
+}
+«keyword var» ready = «constant false»

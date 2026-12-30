@@ -4,7 +4,7 @@
 
 A small, fast text editor for the Mac: Notepad with syntax highlighting. Open a file, read it, change a few lines, save, close.
 
-- **Highlights** JSON, JavaScript, TypeScript, Rust, Markdown, HTML, TOML and YAML (`.yaml` and `.yml`) in files up to 1 MB
+- **Highlights** JSON, JavaScript, TypeScript, Rust, Markdown, HTML, TOML, YAML (`.yaml` and `.yml`), Shell (`.sh`, `.bash`, `.zsh`), Python (`.py`, `.pyi`, `.pyw`), CSS and Swift in files up to 1 MB
 - **Opens files up to 100 MB**, also with very long lines
 - **Finds and replaces**, including with regular expressions
 - **Opens files from the terminal**, also at a line: `skyed file.rs:42`
@@ -14,7 +14,7 @@ A small, fast text editor for the Mac: Notepad with syntax highlighting. Open a 
 
 There is no autocomplete, AI, Git, project folders or plugins, and that is on purpose. [PLAN.md](PLAN.md) has the full scope.
 
-**Status:** version 1.0 is out, with everything that was planned for it.
+**Status:** version 1.0 is out. Build from source for TOML, YAML, Shell, Python, CSS and Swift. Shell uses the Bash grammar, so some zsh syntax may appear plain or have the wrong color.
 
 ## How fast it is
 
@@ -76,7 +76,7 @@ cd skyed
 make app
 ```
 
-This downloads the parsers for highlighting, about 400 MB, and builds `app/.build/Skyed.app`. On an M4 Max it took a minute, most of it for the download.
+This downloads the parsers for highlighting, about 500 MB, and builds `app/.build/Skyed.app`.
 
 To install the app and the `skyed` command, stay in the same folder. `sudo` asks for your password.
 

@@ -2,7 +2,7 @@
 «tag <html» «attribute lang»=«string "en"»«tag >»
 «tag <head>»
   «tag <style>»
-    body { margin: 0; }
+    «tag body» { «property margin»: «number 0»; }
   «tag </style>»
 «tag </head>»
 «tag <body>»

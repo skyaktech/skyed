@@ -1,0 +1,6 @@
+«keyword class» «type User»:
+    «keyword def» «function label»(self, active=«constant True»):
+        «comment # Name or fallback»
+        «keyword if» active «keyword and» self.«property name» «keyword is» «keyword not» «constant None»:
+            «keyword return» «string f"Hello »{self.«property name»}«string !"»
+        «keyword return» «function str»(«number 3.14»)
