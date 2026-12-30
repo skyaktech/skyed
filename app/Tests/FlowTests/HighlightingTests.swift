@@ -15,12 +15,32 @@ import Testing
 
   // MARK: Flow 6
 
+  private func saveAs(_ name: String) -> [Step] {
+    let new = skyed.folder.appending(path: name)
+    return [.press("cmd+shift+s"), .choose(path: new.path), .seeFile(name)]
+  }
+
+  @Test(arguments: ["toml", "yaml", "yml"])
+  func configurationFiles(_ ext: String) throws {
+    let separator = ext == "toml" ? " = " : ": "
+    let text = "name\(separator)\"Skyed\"\nport\(separator)80\nactive\(separator)true # ok\n"
+    let file = try skyed.file("settings.\(ext)", Data(text.utf8))
+    let colors: [Step] = [
+      .seeColor(of: "name", "property"), .seeColor(of: "\"Skyed\"", Self.string),
+      .seeColor(of: "80", Self.number), .seeColor(of: "true", Self.number),
+      .seeColor(of: "# ok", Self.comment),
+    ]
+    let steps: [[Step]] = [
+      [.see(.window)], colors,
+      [.type("# "), .seeColor(of: "name", Self.comment), .press("cmd+z")], colors,
+      saveAs("plain.txt"), [.seeColor(of: "name", nil)], saveAs("copy.\(ext)"), colors,
+    ]
+    _ = try skyed.open([file], steps.flatMap(\.self))
+    #expect(try Data(contentsOf: skyed.folder.appending(path: "copy.\(ext)")) == Data(text.utf8))
+  }
+
   @Test func flow6SaveAsSwitchesTheHighlighting() throws {
     let file = try skyed.file("notes.txt", Data("let a = null; // b\n".utf8))
-    func saveAs(_ name: String) -> [Step] {
-      let new = skyed.folder.appending(path: name)
-      return [.press("cmd+shift+s"), .choose(path: new.path), .seeFile(name)]
-    }
     let steps: [[Step]] = [
       [.see(.window), .seeColor(of: "let", nil)],
       saveAs("new.rs"),
