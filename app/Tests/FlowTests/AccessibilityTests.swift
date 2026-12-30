@@ -74,7 +74,9 @@ import Testing
 
   /// The focus stays in the find bar, so VoiceOver wouldn't notice these.
   @Test func voiceOverSaysWhatTheSearchFound() throws {
-    let file = try skyed.file("notes.txt", Data("one two one".utf8))
+    // The driver remembers every announcement. Neither "o" nor "on" should say "1 of 2"
+    // before the search for "one" has selected its first match.
+    let file = try skyed.file("notes.txt", Data("one only one".utf8))
     _ = try skyed.open(
       [file],
       [
