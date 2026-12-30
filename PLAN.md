@@ -149,6 +149,7 @@ Merge everything in one row before starting the next.
 | 11 | 6.4 | Alone |
 | 12 | 7.1, 7.2 | Together |
 | 13 | 7.3, then 7.4 | One at a time. You publish. |
+| 14 | 8.1 | After 1.0. |
 
 ### The /step command
 
@@ -274,7 +275,12 @@ Before you start, your Mac needs macOS 27 and Xcode 27. Check with `sw_vers` and
 - [x] **7.4 Publish 1.0.**
   *Done when:* every limit is met, there are no known bugs that lose text, and `try-homebrew.yml` passes.
 
-**Maybe after 1.0:** `.jsx`, `.tsx`, TOML and YAML highlighting, a word wrap switch, more themes, simple highlighting for files over 1 MB.
+### Milestone 8: after 1.0
+
+- [x] **8.1 TOML and YAML highlighting.**
+  *Done when:* `.toml`, `.yaml` and `.yml` highlight keys, strings, numbers, booleans and comments on open, edit and Save As. Results match saved examples, highlighting stays off above 1 MB, and the existing performance limits and `make check` pass.
+
+**Maybe later:** `.jsx`, `.tsx`, a word wrap switch, more themes, simple highlighting for files over 1 MB.
 
 ## Still to decide
 

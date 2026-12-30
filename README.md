@@ -4,7 +4,7 @@
 
 A small, fast text editor for the Mac: Notepad with syntax highlighting. Open a file, read it, change a few lines, save, close.
 
-- **Highlights** JSON, JavaScript, TypeScript, Rust, Markdown and HTML, in files up to 1 MB
+- **Highlights** JSON, JavaScript, TypeScript, Rust, Markdown, HTML, TOML and YAML (`.yaml` and `.yml`) in files up to 1 MB
 - **Opens files up to 100 MB**, also with very long lines
 - **Finds and replaces**, including with regular expressions
 - **Opens files from the terminal**, also at a line: `skyed file.rs:42`

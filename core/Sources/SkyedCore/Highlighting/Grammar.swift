@@ -6,7 +6,9 @@ import TreeSitterJavaScript
 import TreeSitterMarkdown
 import TreeSitterMarkdownInline
 import TreeSitterRust
+import TreeSitterTOML
 import TreeSitterTypeScript
+import TreeSitterYAML
 
 /// How to parse a language, and what to highlight in it. Each is made once, when it is first used.
 struct Grammar: Sendable {
@@ -20,6 +22,8 @@ struct Grammar: Sendable {
     tree_sitter_typescript(), PackageResources.javascript_scm + PackageResources.typescript_scm)
   static let rust = Grammar(tree_sitter_rust(), PackageResources.rust_scm)
   static let html = Grammar(tree_sitter_html(), PackageResources.html_scm)
+  static let toml = Grammar(tree_sitter_toml(), PackageResources.toml_scm)
+  static let yaml = Grammar(tree_sitter_yaml(), PackageResources.yaml_scm)
   static let markdown = Grammar(tree_sitter_markdown(), PackageResources.markdown_scm)
   static let markdownInline = Grammar(
     tree_sitter_markdown_inline(), PackageResources.markdown_inline_scm, isMarkdownInline: true)
@@ -32,6 +36,8 @@ struct Grammar: Sendable {
     case .rust: rust
     case .markdown: markdown
     case .html: html
+    case .toml: toml
+    case .yaml: yaml
     }
   }
 

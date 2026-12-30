@@ -1,0 +1,16 @@
+«comment # settings»
+«property server»:
+  «property name»: «string "Zoë #1"»
+  «property 'port'»: «number 8080» «comment # default»
+  «property enabled»: «constant true»
+  «property limits»: [«number -1», «number 2.5», «constant false»]
+«property users»:
+  - {«property "label"»: «string admin», «property active»: «constant true»}
+  - «property label»: «string 'guest'»
+«property flags»: {«property fast», «property 'safe'»}
+? «property |»
+«property   block key»
+: «string value»
+«property notes»: «string |»
+«string   line one»
+«string   line two»

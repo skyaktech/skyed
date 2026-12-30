@@ -196,6 +196,22 @@ fn part_@n() -> u32 { @v }
     if (part@n.value < 10) { console.log("small"); }
   </script>
 """], "  <!-- ", " -->\n", "</body>\n</html>\n"),
+    "toml": ("toml", "", ["""\
+[[users]]
+id = @n
+name = "@s"
+active = true # @w account
+score = @v.25
+tags = ["@w", "sample"]
+
+"""], "# ", "\n", ""),
+    "yaml": ("yaml", "users:\n", ["""\
+  - id: @n
+    name: "@s"
+    active: true # @w account
+    score: @v.25
+    tags: [@w, sample]
+"""], "# ", "\n", ""),
 }
 
 ENCODING_TEXT = (

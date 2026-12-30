@@ -63,6 +63,7 @@ final class FileTypeTests: XCTestCase {
       "json": .json, "js": .javascript, "mjs": .javascript, "cjs": .javascript, "ts": .typescript,
       "mts": .typescript, "cts": .typescript, "rs": .rust, "md": .markdown, "markdown": .markdown,
       "html": .html, "htm": .html, "RS": .rust, "Html": .html,
+      "toml": .toml, "TOML": .toml, "yaml": .yaml, "yml": .yaml, "Yml": .yaml,
     ]
     for (name, type) in types { XCTAssertEqual(FileType(fileExtension: name), type, name) }
     for name in ["", "txt", "jsx", "tsx", "rust", ".rs"] {
@@ -125,7 +126,7 @@ final class HighlighterTests: XCTestCase {
       .union([
         "none", "language", "inject", "inject.html", "inject.javascript", "inject.markdown-inline",
       ])
-    let names = ["json", "javascript", "typescript", "rust", "html", "markdown", "markdown-inline"]
+    let names = FileType.allCases.map(\.rawValue) + ["markdown-inline"]
     for name in names {
       let query = try contents("../../Sources/SkyedCore/Highlighting/Queries/\(name).scm")
       let code = query.split(separator: "\n").filter { !$0.hasPrefix(";") }.joined(separator: "\n")
@@ -237,7 +238,7 @@ final class HighlighterTests: XCTestCase {
   func testSamplesOf1MBAreHighlightedAndLargerOnesAreNot() async throws {
     let samples = [
       "json": "json", "javascript": "js", "typescript": "ts", "rust": "rs", "markdown": "md",
-      "html": "html",
+      "html": "html", "toml": "toml", "yaml": "yaml",
     ]
     XCTAssertEqual(Set(samples.keys), Set(FileType.allCases.map(\.rawValue)))
     for (name, fileExtension) in samples {
@@ -259,7 +260,7 @@ final class HighlighterTests: XCTestCase {
   /// The numbers in docs/decisions/002-highlighting.md. Markdown needs the most, about 81 MB.
   func testMemoryFor1MB() async throws {
     let samples = ["json-1mb.json", "javascript-1mb.js", "typescript-1mb.ts", "rust-1mb.rs"]
-    for name in samples + ["markdown-1mb.md", "html-1mb.html"] {
+    for name in samples + ["markdown-1mb.md", "html-1mb.html", "toml-1mb.toml", "yaml-1mb.yaml"] {
       let url = URL(filePath: name)
       let type = try XCTUnwrap(FileType(fileExtension: url.pathExtension))
       let text = try contents("../../../testdata/\(name)")
@@ -318,6 +319,8 @@ final class HighlighterTests: XCTestCase {
       (.markdown, "a\n\n```js\nlet a\n```\n", "```js\n", ""),
       (.markdown, "- a\n- *b*\n  - c\n", "a\n", "a\n  1. **x**\n     > y\n"),
       (.markdown, "*a\n\nb*", "\n\n", "\n"),
+      (.toml, "key = 1\n", "1", "\"value\" # note"),
+      (.yaml, "key: 'value'\n", "'value'", "true # note"),
     ]
     for (type, text, old, new) in edits {
       let highlighter = try makeHighlighter(text, type)
