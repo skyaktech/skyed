@@ -6,3 +6,4 @@
 (entity) @escape
 (comment) @comment
 (script_element (raw_text) @inject.javascript)
+(style_element (raw_text) @inject.css)

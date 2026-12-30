@@ -11,7 +11,8 @@ MANIFEST = ROOT / "testdata" / "SHA256SUMS"
 
 KB, MB = 1_000, 1_000_000
 LANGUAGES = {"json": "json", "javascript": "js", "typescript": "ts", "rust": "rs", "markdown": "md",
-             "html": "html", "toml": "toml", "yaml": "yaml"}
+             "html": "html", "toml": "toml", "yaml": "yaml",
+             "shell": "sh", "python": "py", "css": "css", "swift": "swift"}
 SIZES = {f"{lang}-{name}.{ext}": size
          for lang, ext in LANGUAGES.items()
          for name, size in (("100kb", 100 * KB), ("1mb", MB), ("2mb", 2 * MB))}
@@ -21,7 +22,9 @@ SIZES["json-one-line-10mb.json"] = 10 * MB
 SNIPPETS = {"json": ['"score": ', '"points": ['], "javascript": ["function total", "class Store", "const pattern"],
             "typescript": ["interface Record", "enum Level", "type Shape"], "markdown": ["## Part", "| Name |", "```rust"],
             "rust": ["pub struct User", "pub enum Event", "pub const LIMIT"], "html": ["<section", "<form", "<script>"],
-            "toml": ["[[users]]", "active = true"], "yaml": ["- id: ", "active: true"]}
+            "toml": ["[[users]]", "active = true"], "yaml": ["- id: ", "active: true"],
+            "shell": ["if [", "printf"], "python": ["def label", "return "],
+            "css": [".item", "color:"], "swift": ["struct User", "func label"]}
 SMALL = {"line-endings-lf.txt", "line-endings-crlf.txt", "line-endings-cr.txt", "line-endings-mixed.txt",
          "line-endings-unicode.txt", "utf8.txt", "utf8-bom.txt", "utf16-le.txt", "utf16-be.txt",
          "emoji.txt", "empty.txt", "binary.bin"}

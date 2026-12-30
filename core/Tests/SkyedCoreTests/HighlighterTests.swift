@@ -64,6 +64,8 @@ final class FileTypeTests: XCTestCase {
       "mts": .typescript, "cts": .typescript, "rs": .rust, "md": .markdown, "markdown": .markdown,
       "html": .html, "htm": .html, "RS": .rust, "Html": .html,
       "toml": .toml, "TOML": .toml, "yaml": .yaml, "yml": .yaml, "Yml": .yaml,
+      "sh": .shell, "bash": .shell, "ZSH": .shell, "py": .python, "pyi": .python, "pyw": .python,
+      "CSS": .css, "swift": .swift,
     ]
     for (name, type) in types { XCTAssertEqual(FileType(fileExtension: name), type, name) }
     for name in ["", "txt", "jsx", "tsx", "rust", ".rs"] {
@@ -124,13 +126,15 @@ final class HighlighterTests: XCTestCase {
   func testQueriesOnlyUseKnownNames() throws {
     let known = Set(Highlighter.Token.Kind.allCases.map(\.rawValue))
       .union([
-        "none", "language", "inject", "inject.html", "inject.javascript", "inject.markdown-inline",
+        "none", "language", "inject", "inject.css", "inject.html", "inject.javascript",
+        "inject.markdown-inline",
       ])
     let names = FileType.allCases.map(\.rawValue) + ["markdown-inline"]
     for name in names {
       let query = try contents("../../Sources/SkyedCore/Highlighting/Queries/\(name).scm")
       let code = query.split(separator: "\n").filter { !$0.hasPrefix(";") }.joined(separator: "\n")
-      let used = Set(code.matches(of: /@([a-z.-]+)/).map { String($0.1) })
+      // CSS also has quoted literals such as "@media".
+      let used = Set(code.matches(of: /\s@([a-z.-]+)/).map { String($0.1) })
       XCTAssertFalse(used.isEmpty)
       XCTAssertEqual(used.subtracting(known), [], name)
     }
@@ -239,6 +243,7 @@ final class HighlighterTests: XCTestCase {
     let samples = [
       "json": "json", "javascript": "js", "typescript": "ts", "rust": "rs", "markdown": "md",
       "html": "html", "toml": "toml", "yaml": "yaml",
+      "shell": "sh", "python": "py", "css": "css", "swift": "swift",
     ]
     XCTAssertEqual(Set(samples.keys), Set(FileType.allCases.map(\.rawValue)))
     for (name, fileExtension) in samples {
@@ -259,8 +264,12 @@ final class HighlighterTests: XCTestCase {
 
   /// The numbers in docs/decisions/002-highlighting.md. Markdown needs the most, about 81 MB.
   func testMemoryFor1MB() async throws {
-    let samples = ["json-1mb.json", "javascript-1mb.js", "typescript-1mb.ts", "rust-1mb.rs"]
-    for name in samples + ["markdown-1mb.md", "html-1mb.html", "toml-1mb.toml", "yaml-1mb.yaml"] {
+    let samples = [
+      "json-1mb.json", "javascript-1mb.js", "typescript-1mb.ts", "rust-1mb.rs",
+      "markdown-1mb.md", "html-1mb.html", "toml-1mb.toml", "yaml-1mb.yaml",
+      "shell-1mb.sh", "python-1mb.py", "css-1mb.css", "swift-1mb.swift",
+    ]
+    for name in samples {
       let url = URL(filePath: name)
       let type = try XCTUnwrap(FileType(fileExtension: url.pathExtension))
       let text = try contents("../../../testdata/\(name)")
@@ -321,6 +330,10 @@ final class HighlighterTests: XCTestCase {
       (.markdown, "*a\n\nb*", "\n\n", "\n"),
       (.toml, "key = 1\n", "1", "\"value\" # note"),
       (.yaml, "key: 'value'\n", "'value'", "true # note"),
+      (.shell, "echo 'hi'\n", "'hi'", "\"$name\""),
+      (.python, "def title():\n    pass\n", "pass", "return 'hi'"),
+      (.css, ".item { color: red; }", "red", "#0af"),
+      (.swift, "let x = 1\n", "1", "\"hello\" // hi"),
     ]
     for (type, text, old, new) in edits {
       let highlighter = try makeHighlighter(text, type)

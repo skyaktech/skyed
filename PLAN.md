@@ -150,6 +150,7 @@ Merge everything in one row before starting the next.
 | 12 | 7.1, 7.2 | Together |
 | 13 | 7.3, then 7.4 | One at a time. You publish. |
 | 14 | 8.1 | After 1.0. |
+| 15 | 8.2 | After 8.1. |
 
 ### The /step command
 
@@ -279,6 +280,8 @@ Before you start, your Mac needs macOS 27 and Xcode 27. Check with `sw_vers` and
 
 - [x] **8.1 TOML and YAML highlighting.**
   *Done when:* `.toml`, `.yaml` and `.yml` highlight keys, strings, numbers, booleans and comments on open, edit and Save As. Results match saved examples, highlighting stays off above 1 MB, and the existing performance limits and `make check` pass.
+- [x] **8.2 Shell, Python, CSS and Swift highlighting.**
+  *Done when:* `.sh`, `.bash`, `.zsh`, `.py`, `.pyi`, `.pyw`, `.css` and `.swift` highlight on open, edit and Save As. Results match saved examples, highlighting stays off above 1 MB, and the existing performance limits and `make check` pass.
 
 **Maybe later:** `.jsx`, `.tsx`, a word wrap switch, more themes, simple highlighting for files over 1 MB.
 

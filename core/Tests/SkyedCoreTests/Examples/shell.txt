@@ -1,0 +1,5 @@
+«comment #!/bin/sh»
+«property count»=«number 42»
+«keyword if» [ «string "»«property $count»«string "» -gt «number 0» ]; «keyword then»
+  «function printf» «string '%s\n'» «string "Hello »«property ${USER}»«string "» «comment # greeting»
+«keyword fi»

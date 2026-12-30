@@ -26,9 +26,10 @@ test-repository:
 	/usr/bin/python3 tests/homebrew_test.py
 	/usr/bin/python3 tests/ci_test.py
 
-# Loads every sample file, so it makes them first.
+# Loads every sample file, so it makes them first. Only Swift lines count toward
+# SkyedCore coverage. Mapping the C parsers too adds nearly 4 GB to the report.
 test-core: testdata
-	swift test --package-path core --enable-code-coverage --parallel
+	swift test --package-path core --enable-code-coverage -Xcc -fno-coverage-mapping --parallel
 	./scripts/check-coverage.py "$$(swift test --package-path core --show-codecov-path)"
 
 # Tries random files for a few seconds only. `make fuzz` does it for longer.

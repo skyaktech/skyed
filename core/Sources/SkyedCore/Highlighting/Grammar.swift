@@ -1,11 +1,15 @@
 import Foundation
 import SwiftTreeSitter
+import TreeSitterBash
+import TreeSitterCSS
 import TreeSitterHTML
 import TreeSitterJSON
 import TreeSitterJavaScript
 import TreeSitterMarkdown
 import TreeSitterMarkdownInline
+import TreeSitterPython
 import TreeSitterRust
+import TreeSitterSwift
 import TreeSitterTOML
 import TreeSitterTypeScript
 import TreeSitterYAML
@@ -24,6 +28,10 @@ struct Grammar: Sendable {
   static let html = Grammar(tree_sitter_html(), PackageResources.html_scm)
   static let toml = Grammar(tree_sitter_toml(), PackageResources.toml_scm)
   static let yaml = Grammar(tree_sitter_yaml(), PackageResources.yaml_scm)
+  static let shell = Grammar(tree_sitter_bash(), PackageResources.shell_scm)
+  static let python = Grammar(tree_sitter_python(), PackageResources.python_scm)
+  static let css = Grammar(tree_sitter_css(), PackageResources.css_scm)
+  static let swift = Grammar(tree_sitter_swift(), PackageResources.swift_scm)
   static let markdown = Grammar(tree_sitter_markdown(), PackageResources.markdown_scm)
   static let markdownInline = Grammar(
     tree_sitter_markdown_inline(), PackageResources.markdown_inline_scm, isMarkdownInline: true)
@@ -38,6 +46,10 @@ struct Grammar: Sendable {
     case .html: html
     case .toml: toml
     case .yaml: yaml
+    case .shell: shell
+    case .python: python
+    case .css: css
+    case .swift: swift
     }
   }
 
